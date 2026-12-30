@@ -166,6 +166,10 @@ class LocalApi(
         } catch (e: RuntimeException) {
             log.error("Local API {} {} failed", request.method, request.path, e)
             problem(500, "internal-error", "Something went wrong on this device (${e.javaClass.simpleName})")
+        } catch (e: OutOfMemoryError) {
+            // Without this the app could only say "Unexpected error" (D-082).
+            log.error("Local API {} {} ran out of memory", request.method, request.path, e)
+            problem(500, "out-of-memory", "The phone ran out of memory for this action. Close other apps and try again.")
         }
     }
 

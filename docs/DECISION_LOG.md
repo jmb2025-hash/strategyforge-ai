@@ -1326,3 +1326,14 @@ When a conflict is unresolved, the safest reversible option is selected.
   - `EngineSchedulerTest` includes the new task's cadence.
   - `HistoryDownloadUiTest` covers the banner and the time estimate.
 - **Version:** 1.25.1 (versionCode 44).
+
+## D-082 Backups are written and read one row at a time
+
+- **Date:** 2026-12-30
+- **Context:** Creating a backup showed "Error: Unexpected error", and the daily backup had stopped after 2026-10-19. The backup copied every table into memory several times over (a JSON tree, then two strings and a byte array) before writing it. Once D-081 began downloading price history, the candles table grew past what the phone's memory allows, so the engine ran out of memory. That is an `Error`, not an exception, so nothing turned it into a message and the app could only say "Unexpected error". A test with 400,000 candles at a 256 MB heap reproduced it.
+- **Decision:**
+  - **Writing.** Rows go straight from the database into the gzip file, and the SHA-256 is computed over the same bytes as they are written. The text is exactly what `JsonObject.toString()` gives, so the checksum is the one every app version computes. `sha256` now comes after `tables` in the file, because it is only known at the end; readers look it up by name, so older versions read new backups and new versions read old ones. The finished file is read back and checked before it gets its name; a failed write leaves no partial file.
+  - **Reading.** Verify and restore use Jackson's streaming parser and never hold the whole backup. Restore reads the file twice: once to check it before anything is deleted, and again inside the transaction to insert each row as it is read, checking the checksum again at the end.
+  - **Messages.** The local API turns running out of memory into a readable problem ("The phone ran out of memory for this action...") instead of "Unexpected error", and the daily backup records it as its last error.
+- **Tests:** `BackupStreamingTest`: 20,000 candle rows back up, verify and restore; the checksum matches the one older versions compute; a backup written the old way, all in one piece, still verifies and restores; a changed value fails the checksum. With 400,000 candles and a 256 MB heap, the old code ran out of memory and the new code backed up and restored them in about 5 seconds.
+- **Version:** 1.25.2 (versionCode 45).
