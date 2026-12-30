@@ -1326,3 +1326,14 @@ When a conflict is unresolved, the safest reversible option is selected.
   - `EngineSchedulerTest` includes the new task's cadence.
   - `HistoryDownloadUiTest` covers the banner and the time estimate.
 - **Version:** 1.25.1 (versionCode 44).
+
+## D-082 Backups are written and read a row at a time, so a large database no longer runs the phone out of memory
+
+- **Date:** 2026-12-30
+- **Context:** "Back up now" closed the app, "Back up to Downloads now" showed only "Unexpected error", and the daily backup had stopped after Oct 19 with no error shown. A backup was built as several whole-database strings in memory (the tables as JSON objects, their text for the checksum, the whole document, its bytes) before it was compressed, and the database had grown past what the app may hold. Running out of memory is an `Error`, not an `Exception`, so the daily backup's failure was never recorded.
+- **Decision:**
+  - **Streaming.** `BackupService.create` writes each row into the gzip file as it is read, hashing the "tables" text as it goes. `verify` and `restore` read the file token by token (Jackson streaming parser). Restore checks the whole file first, then reads it again inside the transaction to load it; a file changed in between fails its checksum and rolls back.
+  - **Same format.** The JSON text and the checksum are exactly what kotlinx wrote, so older backups restore and older app versions read new ones. The checksum now follows the tables in the file; readers look keys up by name.
+  - **Messages.** `Repository.message` shows the sentence of an `IllegalStateException` (the app's own `error("...")` calls, such as why a backup could not be copied to Downloads) instead of "Unexpected error", and says when the phone ran out of memory.
+- **Tests:** `BackupStreamingTest`: a new backup parses with kotlinx and its checksum is the old one; 60,000 extra rows back up, verify and restore; a backup written the old way (checksum first) verifies and restores; a changed backup fails verification and restoring it changes nothing; a truncated, non-JSON or non-gzip file is reported as invalid and leaves no temporary file.
+- **Version:** 1.25.2 (versionCode 45).

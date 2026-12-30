@@ -1090,6 +1090,9 @@ class Repository(
                 is ApiError.Http -> e.detail ?: e.title ?: "Request failed (HTTP ${e.status})"
                 is ApiError -> e.message ?: "Request failed"
                 is IllegalArgumentException -> e.message ?: "Invalid input"
+                // error("...") in the app carries a sentence meant for the owner (for example why a backup could not be saved).
+                is IllegalStateException -> e.message ?: "Unexpected error"
+                is OutOfMemoryError -> "The phone ran out of memory for this; close other apps and try again"
                 else -> "Unexpected error"
             }
     }
