@@ -1370,3 +1370,10 @@ When a conflict is unresolved, the safest reversible option is selected.
 - **Rejected:** "Dips in leaders" and "S&P 500 skip September" both trailed buy-and-hold in the engine once costs and timing were included. They are listed in the research report.
 - **Follow-up:** cross-symbol conditions (VIX level, QQQ trend for BTC) were among the strongest findings, but the language cannot read another symbol's data yet.
 
+
+## D-085 Re-accept the legacy backend's Spring findings for 30 days
+
+- **Date:** 2026-12-30
+- **Context:** After D-083 the security scan still failed on Spring findings that only Spring Framework 7 / Spring Boot 4 fixes. The findings are CVE-2026-47884, -47890, -47889, -59282, -59313 and -59414; the acceptances of the first two had expired on 2026-11-05. All are in `backend/` only; the phone app's SBOM has no findings. The failing scan held back the 1.25.2 (backup fix) and 1.26.0 phone releases.
+- **Decision:** The owner chose to accept them again for 30 days. `.trivyignore` lists each one with `exp:2027-01-29`, after which the scan fails again.
+- **Follow-up:** by 2027-01-29, upgrade `backend/` to Spring Boot 4 or retire it.
