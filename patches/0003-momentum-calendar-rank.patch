@@ -1697,7 +1697,7 @@ index 21ea17e..682e8bd 100644
          {
            "type": "number",
 diff --git a/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt b/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt
-index d4805b3..19b6c21 100644
+index d4805b3..ab20fd7 100644
 --- a/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt
 +++ b/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt
 @@ -503,10 +503,25 @@ class LocalApiAppTest {
@@ -1739,13 +1739,12 @@ index d4805b3..19b6c21 100644
                      assertThat(errors.map { it.code }.toSet()).`as`(errors.toString()).isSubsetOf(setOf("NO_MARKET_DATA"))
                  } else {
                      assertThat(r.strategy.status).`as`("${p.id}: ${r.validation?.issues}").isEqualTo("VALIDATED")
-@@ -528,6 +543,14 @@ class LocalApiAppTest {
+@@ -528,6 +543,13 @@ class LocalApiAppTest {
              val dip = after.first { it.id == "btc-daily-trend-dip-rip" }
              assertThat(dip.timeframe).isEqualTo("1d")
              assertThat(repo.strategy(dip.strategyId!!).value().explanation).contains("RSI")
-+            // D-084: momentum, ranking and numeric level starts read in plain English.
-+            val leaders = after.first { it.id == "large-cap-momentum-leaders" }
-+            assertThat(repo.strategy(leaders.strategyId!!).value().explanation).contains("126-bar % change", "are bought first")
++            // D-084: numeric level starts read in plain English (the 31-stock plans need live stock data to validate here;
++            // their ranking text is covered by MomentumCalendarRankTest).
 +            val band = after.first { it.id == "qqq-trend-band" }
 +            assertThat(repo.strategy(band.strategyId!!).value().explanation).contains("1.01 x the 200-bar simple moving average")
 +            val mom = after.first { it.id == "btc-momentum-trend" }
