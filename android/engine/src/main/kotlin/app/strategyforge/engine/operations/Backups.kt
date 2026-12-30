@@ -9,16 +9,20 @@ import app.strategyforge.engine.common.Problems
 import app.strategyforge.engine.common.RecentAuth
 import app.strategyforge.engine.db.Db
 import app.strategyforge.engine.db.str
+import com.fasterxml.jackson.core.JsonFactory
+import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.core.JsonToken
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -78,35 +82,71 @@ class BackupService(
             .sortedByDescending { it.name }
             .map { view(it) }
 
-    /** [tag] (up to 4 lowercase letters) marks the file's kind in its name, for example "auto" for daily backups (D-069). */
+    /**
+     * [tag] (up to 4 lowercase letters) marks the file's kind in its name, for example "auto" for daily backups (D-069).
+     * The file is written one row at a time (D-082): holding a copy of every table in memory ran the phone out of
+     * memory once downloaded price history made the data large.
+     */
     fun create(tag: String = ""): BackupResult {
         require(Regex("^[a-z]{0,4}$").matches(tag)) { "Invalid backup tag" }
         val folder = folder(create = true) ?: throw Problems.unavailable("backups-unavailable", "Backup storage is not available on this device")
         val now = clock.instant()
-        val tables = JsonObject(TABLES.associateWith { dump(it) })
-        val data = tables.toString()
-        val sha = Hashing.sha256Hex(data)
-        val doc =
-            JsonObject(
-                linkedMapOf(
-                    "format" to JsonPrimitive(FORMAT),
-                    "schemaVersion" to JsonPrimitive(SCHEMA_VERSION),
-                    "createdAt" to JsonPrimitive(now.toString()),
-                    "sha256" to JsonPrimitive(sha),
-                    "tables" to tables,
-                ),
-            )
         val name = "strategyforge-${STAMP.format(now)}-$tag${UUID.randomUUID().toString().take(if (tag.isEmpty()) 6 else 4)}.sfbk"
         val tmp = File(folder, "$name.tmp")
-        GZIPOutputStream(tmp.outputStream()).use { it.write(doc.toString().toByteArray(Charsets.UTF_8)) }
+        val digest = MessageDigest.getInstance("SHA-256")
+        var rows = 0L
+        try {
+            BufferedOutputStream(GZIPOutputStream(tmp.outputStream()), BUFFER).use { out ->
+                fun put(
+                    text: String,
+                    hashed: Boolean = true,
+                ) {
+                    val bytes = text.toByteArray(Charsets.UTF_8)
+                    out.write(bytes)
+                    if (hashed) digest.update(bytes)
+                }
+                put("""{"format":${quoted(FORMAT)},"schemaVersion":${quoted(SCHEMA_VERSION)},"createdAt":${quoted(now.toString())},"tables":""", hashed = false)
+                // The same text JsonObject.toString() gives, so the checksum matches what every app version computes.
+                put("{")
+                TABLES.forEachIndexed { t, table ->
+                    if (t > 0) put(",")
+                    val columns = tableColumns(table)
+                    put("${quoted(table)}:{\"columns\":${columns.joinToString(",", "[", "]") { quoted(it) }},\"rows\":[")
+                    var first = true
+                    db.sql("select ${columns.joinToString()} from $table").list { r ->
+                        val row = StringBuilder(if (first) "[" else ",[")
+                        first = false
+                        columns.indices.forEach { i ->
+                            if (i > 0) row.append(',')
+                            row.append(
+                                when (val v = r.valueAt(i)) {
+                                    null -> "null"
+                                    is Long -> v.toString()
+                                    else -> quoted(v.toString())
+                                },
+                            )
+                        }
+                        put(row.append(']').toString())
+                        rows++
+                    }
+                    put("]}")
+                }
+                put("}")
+                put(""","sha256":${quoted(Hashing.hex(digest.digest()))}}""", hashed = false)
+            }
+        } catch (e: Throwable) {
+            tmp.delete()
+            throw e
+        }
+        val sha =
+            try {
+                verifyFile(tmp).sha256
+            } catch (e: BackupInvalid) {
+                tmp.delete()
+                error("The new backup could not be read back: ${e.message}")
+            }
         val file = File(folder, name)
         check(tmp.renameTo(file)) { "Could not finalise backup $name" }
-        val rows =
-            tables.values.sumOf {
-                it.jsonObject["rows"]!!
-                    .jsonArray.size
-                    .toLong()
-            }
         audit.record(AuditCategory.OPERATIONS, "BACKUP_CREATED", details = mapOf("name" to name, "sha256" to sha, "rows" to rows))
         return BackupResult(view(file), sha, SCHEMA_VERSION, TABLES.size, rows)
     }
@@ -160,7 +200,15 @@ class BackupService(
             // Slot portfolios point at portfolios, which the backup replaces: rebuilt at the next start (D-079).
             if ("slot_portfolios" !in present) db.sql("delete from slot_portfolios").update()
             present.asReversed().forEach { db.sql("delete from $it").update() }
-            present.forEach { load(it, doc.tables.getValue(it)) }
+            // Read the file again, inserting each row as it is read (D-082); the checksum is checked again at the end.
+            val loader = Loader()
+            val again =
+                try {
+                    scan(file(name), loader)
+                } catch (e: BackupInvalid) {
+                    throw Problems.unprocessable("backup-invalid", e.message ?: "The backup is not valid")
+                }
+            if (again.sha256 != doc.sha256) throw Problems.unprocessable("backup-invalid", "The backup changed while it was being restored")
             Db.schemaStatements().filter { it.trimStart().startsWith("create trigger", ignoreCase = true) }.forEach { db.sql(it).update() }
             // Older backups load into the current tables (new columns stay empty); keep the current version.
             db.setSchemaVersion(Db.SCHEMA_VERSION)
@@ -178,9 +226,51 @@ class BackupService(
     private class Parsed(
         val schemaVersion: String,
         val createdAt: Instant,
-        val tables: Map<String, JsonObject>,
-        val rows: Long,
-    )
+        val sha256: String,
+        /** Table name to its row count, for the tables this app version knows. */
+        val tables: Map<String, Long>,
+    ) {
+        val rows: Long get() = tables.values.sum()
+    }
+
+    /** Receives a backup's tables and rows while [scan] reads the file. */
+    private interface TableSink {
+        fun table(
+            name: String,
+            columns: List<String>,
+        ) {}
+
+        fun row(
+            table: String,
+            row: JsonArray,
+        ) {}
+    }
+
+    private inner class Loader : TableSink {
+        private var sql: String? = null
+
+        override fun table(
+            name: String,
+            columns: List<String>,
+        ) {
+            sql = null
+            if (name !in TABLES) return
+            val known = tableColumns(name).toSet()
+            val unknown = columns.filterNot { it in known }
+            if (unknown.isNotEmpty()) throw Problems.unprocessable("backup-schema-mismatch", "Backup table $name has unknown columns: ${unknown.joinToString()}")
+            if (columns.isEmpty()) return
+            sql = "insert into $name(${columns.joinToString()}) values (${columns.indices.joinToString { ":p$it" }})"
+        }
+
+        override fun row(
+            table: String,
+            row: JsonArray,
+        ) {
+            val stmt = db.sql(sql ?: return)
+            row.forEachIndexed { i, v -> stmt.param("p$i", value(v)) }
+            stmt.update()
+        }
+    }
 
     private fun folder(create: Boolean): File? = dir()?.also { if (create) it.mkdirs() }?.takeIf { it.isDirectory }
 
@@ -193,64 +283,141 @@ class BackupService(
 
     private fun view(f: File) = BackupFileView(f.name, f.length(), Instant.ofEpochMilli(f.lastModified()))
 
-    private fun read(name: String): Parsed {
-        val f = file(name)
-        val text =
-            try {
-                GZIPInputStream(f.inputStream()).use { String(it.readBytes(), Charsets.UTF_8) }
-            } catch (e: java.io.IOException) {
-                throw BackupInvalid("The file is damaged or is not a StrategyForge backup")
+    private fun read(name: String): Parsed = verifyFile(file(name))
+
+    private fun verifyFile(f: File): Parsed = scan(f, object : TableSink {})
+
+    /**
+     * Reads a backup without holding it in memory (D-082): every row goes to [sink] as it is read, and the
+     * checksum is computed over the same text JsonObject.toString() gives for the tables, as older versions did.
+     */
+    private fun scan(
+        f: File,
+        sink: TableSink,
+    ): Parsed {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val fields = mutableMapOf<String, String?>()
+        val counts = linkedMapOf<String, Long>()
+        try {
+            BufferedInputStream(GZIPInputStream(f.inputStream()), BUFFER).use { input ->
+                JACKSON.createParser(input).use { p ->
+                    if (p.nextToken() != JsonToken.START_OBJECT) throw BackupInvalid("The backup is not readable")
+                    while (p.nextToken() == JsonToken.FIELD_NAME) {
+                        val key = p.currentName()
+                        p.nextToken()
+                        if (key == "tables" && p.currentToken() == JsonToken.START_OBJECT) {
+                            fields["tables"] = ""
+                            scanTables(p, digest, counts, sink)
+                        } else {
+                            fields[key] = (element(p) as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        }
+                    }
+                }
             }
-        val doc = runCatching { EngineJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: throw BackupInvalid("The backup is not readable")
-        if (doc["format"]?.jsonPrimitive?.content != FORMAT) throw BackupInvalid("Not a StrategyForge backup")
-        val tables = doc["tables"] as? JsonObject ?: throw BackupInvalid("The backup has no data")
-        if (Hashing.sha256Hex(tables.toString()) != doc["sha256"]?.jsonPrimitive?.content) throw BackupInvalid("Checksum mismatch: the backup was modified or damaged")
-        val missing = SCHEMA_TABLES.filter { tables[it] !is JsonObject }
+        } catch (e: BackupInvalid) {
+            throw e
+        } catch (e: java.util.zip.ZipException) {
+            throw BackupInvalid("The file is damaged or is not a StrategyForge backup")
+        } catch (e: java.io.EOFException) {
+            throw BackupInvalid("The file is damaged or is not a StrategyForge backup")
+        } catch (e: JsonProcessingException) {
+            throw BackupInvalid("The backup is not readable")
+        } catch (e: java.io.IOException) {
+            throw BackupInvalid("The file is damaged or is not a StrategyForge backup")
+        }
+        if (fields["format"] != FORMAT) throw BackupInvalid("Not a StrategyForge backup")
+        if ("tables" !in fields) throw BackupInvalid("The backup has no data")
+        val sha = Hashing.hex(digest.digest())
+        if (sha != fields["sha256"]) throw BackupInvalid("Checksum mismatch: the backup was modified or damaged")
+        val missing = SCHEMA_TABLES.filter { it !in counts }
         if (missing.isNotEmpty()) throw BackupInvalid("The backup is missing tables: ${missing.joinToString()}")
-        val parsed = TABLES.filter { tables[it] is JsonObject }.associateWith { tables.getValue(it).jsonObject }
-        return Parsed(
-            doc["schemaVersion"]?.jsonPrimitive?.content ?: "",
-            runCatching { Instant.parse(doc["createdAt"]!!.jsonPrimitive.content) }.getOrElse { throw BackupInvalid("The backup has no creation time") },
-            parsed,
-            parsed.values.sumOf { it["rows"]!!.jsonArray.size.toLong() },
-        )
+        val createdAt = fields["createdAt"]?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: throw BackupInvalid("The backup has no creation time")
+        return Parsed(fields["schemaVersion"] ?: "", createdAt, sha, TABLES.filter { it in counts }.associateWith { counts.getValue(it) })
     }
 
-    private fun dump(table: String): JsonObject {
-        val columns = tableColumns(table)
-        val rows =
-            db.sql("select ${columns.joinToString()} from $table").list { r ->
-                JsonArray(
-                    columns.indices.map { i ->
-                        when (val v = r.valueAt(i)) {
-                            null -> JsonNull
-                            is Long -> JsonPrimitive(v)
-                            else -> JsonPrimitive(v.toString())
-                        }
-                    },
-                )
+    /** The "tables" object, with the parser on its START_OBJECT. Hashes it exactly as JsonObject.toString() prints it. */
+    private fun scanTables(
+        p: JsonParser,
+        digest: MessageDigest,
+        counts: MutableMap<String, Long>,
+        sink: TableSink,
+    ) {
+        fun hash(text: String) = digest.update(text.toByteArray(Charsets.UTF_8))
+        hash("{")
+        var t = 0
+        while (p.nextToken() == JsonToken.FIELD_NAME) {
+            val table = p.currentName()
+            if (t++ > 0) hash(",")
+            hash(quoted(table) + ":")
+            if (p.nextToken() != JsonToken.START_OBJECT) {
+                // Not a table: hashed as it is; the missing-tables check reports it if it matters.
+                hash(element(p).toString())
+                continue
             }
-        return JsonObject(mapOf("columns" to JsonArray(columns.map { JsonPrimitive(it) }), "rows" to JsonArray(rows)))
+            hash("{")
+            var columns: List<String>? = null
+            var rows = 0L
+            var k = 0
+            while (p.nextToken() == JsonToken.FIELD_NAME) {
+                val key = p.currentName()
+                if (k++ > 0) hash(",")
+                hash(quoted(key) + ":")
+                p.nextToken()
+                if (key == "rows" && p.currentToken() == JsonToken.START_ARRAY) {
+                    val cols = columns ?: throw BackupInvalid("Backup table $table lists its rows before its columns")
+                    hash("[")
+                    while (p.nextToken() != JsonToken.END_ARRAY) {
+                        val row = element(p) as? JsonArray ?: throw BackupInvalid("Backup table $table has a damaged row")
+                        if (rows++ > 0) hash(",")
+                        hash(row.toString())
+                        if (row.size != cols.size) throw BackupInvalid("Backup table $table has a damaged row")
+                        sink.row(table, row)
+                    }
+                    hash("]")
+                } else {
+                    val v = element(p)
+                    hash(v.toString())
+                    if (key == "columns") {
+                        columns = (v as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { c -> c.isString }?.content ?: throw BackupInvalid("Backup table $table has damaged columns") }
+                            ?: throw BackupInvalid("Backup table $table has damaged columns")
+                        sink.table(table, columns)
+                    }
+                }
+            }
+            hash("}")
+            if (columns != null) counts[table] = rows
+        }
+        hash("}")
     }
+
+    /** The JSON value at the parser's current token, as kotlinx would parse it (numbers keep their text). */
+    private fun element(p: JsonParser): JsonElement =
+        when (p.currentToken()) {
+            JsonToken.START_OBJECT -> {
+                val m = linkedMapOf<String, JsonElement>()
+                while (p.nextToken() == JsonToken.FIELD_NAME) {
+                    val k = p.currentName()
+                    p.nextToken()
+                    m[k] = element(p)
+                }
+                JsonObject(m)
+            }
+            JsonToken.START_ARRAY -> {
+                val l = mutableListOf<JsonElement>()
+                while (p.nextToken() != JsonToken.END_ARRAY) l += element(p)
+                JsonArray(l)
+            }
+            JsonToken.VALUE_STRING -> JsonPrimitive(p.text)
+            JsonToken.VALUE_NUMBER_INT, JsonToken.VALUE_NUMBER_FLOAT -> EngineJson.parseToJsonElement(p.text)
+            JsonToken.VALUE_TRUE -> JsonPrimitive(true)
+            JsonToken.VALUE_FALSE -> JsonPrimitive(false)
+            JsonToken.VALUE_NULL -> JsonNull
+            else -> throw BackupInvalid("The backup is not readable")
+        }
+
+    private fun quoted(s: String): String = JsonPrimitive(s).toString()
 
     private fun tableColumns(table: String): List<String> = db.sql("pragma table_info($table)").list { it.string("name")!! }
-
-    private fun load(
-        table: String,
-        data: JsonObject,
-    ) {
-        val columns = data["columns"]!!.jsonArray.map { it.jsonPrimitive.content }
-        val known = tableColumns(table).toSet()
-        val unknown = columns.filterNot { it in known }
-        if (unknown.isNotEmpty()) throw Problems.unprocessable("backup-schema-mismatch", "Backup table $table has unknown columns: ${unknown.joinToString()}")
-        if (columns.isEmpty()) return
-        val sql = "insert into $table(${columns.joinToString()}) values (${columns.indices.joinToString { ":p$it" }})"
-        data["rows"]!!.jsonArray.forEach { row ->
-            val stmt = db.sql(sql)
-            row.jsonArray.forEachIndexed { i, v -> stmt.param("p$i", value(v)) }
-            stmt.update()
-        }
-    }
 
     private fun value(v: JsonElement): Any? =
         when {
@@ -265,6 +432,9 @@ class BackupService(
 
         /** Written into every backup; restore accepts this or any older version (D-034). */
         val SCHEMA_VERSION: String get() = "engine-${Db.SCHEMA_VERSION}"
+
+        private const val BUFFER = 64 * 1024
+        private val JACKSON = JsonFactory()
 
         private val NAME = Regex("^strategyforge-[0-9]{8}-[0-9]{6}-[a-z0-9]{1,8}\\.sfbk$")
         private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)

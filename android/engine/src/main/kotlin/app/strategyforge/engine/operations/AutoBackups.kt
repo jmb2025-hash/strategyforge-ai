@@ -84,11 +84,17 @@ class AutoBackups(
             put(LAST_ERROR_KEY, "")
             audit.record(AuditCategory.OPERATIONS, "AUTO_BACKUP_CREATED", details = mapOf("name" to b.file.name, "location" to location))
         } catch (e: Exception) {
-            log.error("Daily backup failed", e)
-            put(LAST_ERROR_KEY, (e.message ?: e.javaClass.simpleName).take(300))
-            audit.record(AuditCategory.OPERATIONS, "AUTO_BACKUP_FAILED", AuditOutcome.FAILURE, details = mapOf("error" to e.message))
+            failed(e)
+        } catch (e: OutOfMemoryError) {
+            failed(e)
         }
         return status()
+    }
+
+    private fun failed(e: Throwable) {
+        log.error("Daily backup failed", e)
+        put(LAST_ERROR_KEY, (e.message ?: e.javaClass.simpleName).take(300))
+        audit.record(AuditCategory.OPERATIONS, "AUTO_BACKUP_FAILED", AuditOutcome.FAILURE, details = mapOf("error" to e.message))
     }
 
     /** A fresh install has nothing worth keeping, and a backup of it would only crowd out real ones. */
