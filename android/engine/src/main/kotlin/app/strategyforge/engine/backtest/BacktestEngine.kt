@@ -235,9 +235,20 @@ private class Simulation(
             equity += SeriesPoint(t, Decimals.money(eq))
             if (positions.isNotEmpty()) exposureBars++
             checkDailyLoss(eq)
-            for (s in data) index.getValue(s.symbol)[t]?.let { decide(s, it, eq) }
+            for (s in ranked(t)) index.getValue(s.symbol)[t]?.let { decide(s, it, eq) }
         }
         return finish()
+    }
+
+    /** Symbols in the order they get free slots on this bar: by the strategy's rank, best first, then as listed (D-084). */
+    private fun ranked(t: Instant): List<SymbolSeries> {
+        val r = def.rank ?: return data
+        val cmp = compareBy<BigDecimal> { it }.let { if (r.descending) it.reversed() else it }
+        // Scores sit next to their series: keying a map by SymbolSeries would hash every bar on each lookup.
+        return data
+            .map { s -> s to index.getValue(s.symbol)[t]?.let { i -> evaluators.getValue(s.symbol).value(r.by, i) } }
+            .sortedWith(compareBy(nullsLast(cmp)) { it.second })
+            .map { it.first }
     }
 
     private fun held(symbol: String) = positions.values.filter { it.symbol == symbol }

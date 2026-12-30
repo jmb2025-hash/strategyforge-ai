@@ -252,7 +252,7 @@ class StrategyValidator(
                     "positionSizing" to Shape.SIZING,
                 ),
             Shape.METADATA to listOf("name", "description", "assetClass", "timeframe", "createdBy", "direction", "tags").associateWith { Shape.LEAF },
-            Shape.UNIVERSE to mapOf("symbols" to Shape.LEAF),
+            Shape.UNIVERSE to listOf("symbols", "rankBy", "rankOrder").associateWith { Shape.LEAF },
             Shape.DATA to mapOf("minimumHistoryBars" to Shape.LEAF, "maximumQuoteAgeSeconds" to Shape.LEAF, "indicators" to Shape.INDICATOR),
             Shape.INDICATOR to
                 listOf("id", "type", "period", "fastPeriod", "slowPeriod", "signalPeriod", "standardDeviations", "source", "timeframe", "anchor", "anchorPoint", "from", "to", "ratio", "step")
@@ -331,6 +331,28 @@ class StrategyValidator(
         val maxOffset = ruleChecks(doc, specs, issues)
         settingsRules(doc, specs, maxOffset, issues)
         universeRules(doc, issues)
+        rankRules(doc, specs, issues)
+    }
+
+    /** universe.rankBy names a declared indicator (and component) or a price field (D-084). */
+    private fun rankRules(
+        doc: JsonNode,
+        specs: Map<String, IndicatorSpec>,
+        issues: MutableList<ValidationIssue>,
+    ) {
+        val u = doc["universe"] ?: return
+        val r = u["rankBy"]?.asText()
+        if (r == null) {
+            if (u["rankOrder"] != null) addError(issues, "CONTRADICTORY_PARAMETERS", "$.universe.rankOrder", "rankOrder needs rankBy")
+            return
+        }
+        if (PriceField.entries.any { it.name == r }) return
+        val spec = specs[r.substringBefore('.')]
+        val comp = if (r.contains('.')) r.substringAfter('.') else "value"
+        when {
+            spec == null -> addError(issues, "UNKNOWN_REFERENCE", "$.universe.rankBy", "'$r' is not a declared indicator or price field")
+            comp !in spec.components() -> addError(issues, "UNKNOWN_COMPONENT", "$.universe.rankBy", "${spec.type} has no component '$comp'")
+        }
     }
 
     private fun addError(
@@ -449,7 +471,7 @@ class StrategyValidator(
                     // Candlestick patterns are fixed shapes (D-036).
                     in IndicatorType.PATTERNS -> emptySet()
                     IndicatorType.PERIOD_LEVELS, IndicatorType.VWAP -> setOf("anchor")
-                    IndicatorType.FUNDING_RATE -> emptySet()
+                    IndicatorType.FUNDING_RATE, IndicatorType.CALENDAR -> emptySet()
                     IndicatorType.LEVEL -> setOf("from", "to", "ratio")
                     IndicatorType.ROUND_NUMBER -> setOf("step")
                     IndicatorType.NAKED_POC -> setOf("anchor", "period")

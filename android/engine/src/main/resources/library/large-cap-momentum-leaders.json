@@ -1,0 +1,239 @@
+{
+  "id": "large-cap-momentum-leaders",
+  "name": "Large-cap momentum leaders",
+  "summary": "Owns the 5 strongest of 31 large US companies by 6-month gain (above their 200-day average), re-picked every 42 trading days. Uses the new ranking: the biggest gainers get the free slots. Stock momentum held up in both 2012-2021 and the unseen 2022-2026.",
+  "backtest": "Real daily history from Yahoo Finance (split- and dividend-adjusted) to December 29, 2026, replayed in this app's backtest engine with its default stock costs (0.1% spread, 2 bps slippage), $10,000 start for each period. For comparison, holding the 31 stocks held equally made +110% in 2022-2026 with a 28% worst drop.",
+  "results": [
+    {
+      "period": "2012-2026",
+      "returnPercent": "7854.3",
+      "maxDrawdownPercent": "36.6",
+      "trades": 454,
+      "winRatePercent": "61"
+    },
+    {
+      "period": "2012-2021 (rules chosen here)",
+      "returnPercent": "2975.4",
+      "maxDrawdownPercent": "36.6",
+      "trades": 301,
+      "winRatePercent": "65"
+    },
+    {
+      "period": "2022-2026 (never used to choose the rules)",
+      "returnPercent": "215.9",
+      "maxDrawdownPercent": "30.3",
+      "trades": 156,
+      "winRatePercent": "60"
+    },
+    {
+      "period": "2012",
+      "returnPercent": "24.1",
+      "maxDrawdownPercent": "12.6",
+      "trades": 30,
+      "winRatePercent": "70"
+    },
+    {
+      "period": "2013",
+      "returnPercent": "126.1",
+      "maxDrawdownPercent": "9.2",
+      "trades": 30,
+      "winRatePercent": "73"
+    },
+    {
+      "period": "2014",
+      "returnPercent": "11.8",
+      "maxDrawdownPercent": "18.4",
+      "trades": 33,
+      "winRatePercent": "61"
+    },
+    {
+      "period": "2015",
+      "returnPercent": "33.2",
+      "maxDrawdownPercent": "13.6",
+      "trades": 30,
+      "winRatePercent": "67"
+    },
+    {
+      "period": "2016",
+      "returnPercent": "65.9",
+      "maxDrawdownPercent": "15.9",
+      "trades": 32,
+      "winRatePercent": "63"
+    },
+    {
+      "period": "2017",
+      "returnPercent": "35.4",
+      "maxDrawdownPercent": "10.5",
+      "trades": 30,
+      "winRatePercent": "70"
+    },
+    {
+      "period": "2018",
+      "returnPercent": "21.5",
+      "maxDrawdownPercent": "23.7",
+      "trades": 32,
+      "winRatePercent": "63"
+    },
+    {
+      "period": "2019",
+      "returnPercent": "39.3",
+      "maxDrawdownPercent": "9.9",
+      "trades": 30,
+      "winRatePercent": "70"
+    },
+    {
+      "period": "2020",
+      "returnPercent": "93.8",
+      "maxDrawdownPercent": "35.4",
+      "trades": 34,
+      "winRatePercent": "74"
+    },
+    {
+      "period": "2021",
+      "returnPercent": "-2.8",
+      "maxDrawdownPercent": "18.5",
+      "trades": 30,
+      "winRatePercent": "43"
+    },
+    {
+      "period": "2022",
+      "returnPercent": "-13.2",
+      "maxDrawdownPercent": "21.4",
+      "trades": 34,
+      "winRatePercent": "44"
+    },
+    {
+      "period": "2023",
+      "returnPercent": "55.3",
+      "maxDrawdownPercent": "14.4",
+      "trades": 31,
+      "winRatePercent": "84"
+    },
+    {
+      "period": "2024",
+      "returnPercent": "51.2",
+      "maxDrawdownPercent": "17.4",
+      "trades": 33,
+      "winRatePercent": "64"
+    },
+    {
+      "period": "2025",
+      "returnPercent": "16.1",
+      "maxDrawdownPercent": "22.7",
+      "trades": 31,
+      "winRatePercent": "52"
+    },
+    {
+      "period": "2026",
+      "returnPercent": "13.1",
+      "maxDrawdownPercent": "24.4",
+      "trades": 30,
+      "winRatePercent": "30"
+    }
+  ],
+  "plan": {
+    "schemaVersion": "1.0",
+    "metadata": {
+      "name": "Large-cap momentum leaders",
+      "assetClass": "US_EQUITY",
+      "timeframe": "1d",
+      "createdBy": "IMPORTED",
+      "direction": "LONG_ONLY",
+      "description": "Owns the 5 strongest of 31 large US companies. A stock qualifies when it is up over the last 6 months (126 trading days) and above its 200-day average; when more qualify than there are free slots, the biggest 6-month gains are bought first. Each position is held for 42 trading days (about 2 months), then the slot is refilled with the current leaders. Momentum among stocks held up in both 2012-2021 and the unseen 2022-2026."
+    },
+    "universe": {
+      "symbols": [
+        "AAPL",
+        "ADBE",
+        "AMD",
+        "AMZN",
+        "AVGO",
+        "BAC",
+        "BRK.B",
+        "COST",
+        "CRM",
+        "CSCO",
+        "DIS",
+        "GOOGL",
+        "HD",
+        "INTC",
+        "JNJ",
+        "JPM",
+        "KO",
+        "LLY",
+        "MA",
+        "META",
+        "MSFT",
+        "NFLX",
+        "NVDA",
+        "ORCL",
+        "PEP",
+        "PG",
+        "TSLA",
+        "UNH",
+        "V",
+        "WMT",
+        "XOM"
+      ],
+      "rankBy": "MOM.value",
+      "rankOrder": "DESC"
+    },
+    "dataRequirements": {
+      "minimumHistoryBars": 260,
+      "maximumQuoteAgeSeconds": 3600,
+      "indicators": [
+        {
+          "id": "MOM",
+          "type": "ROC",
+          "period": 126
+        },
+        {
+          "id": "TREND",
+          "type": "SMA",
+          "period": 200
+        }
+      ]
+    },
+    "entryRules": {
+      "operator": "ALL",
+      "conditions": [
+        {
+          "left": "MOM",
+          "comparison": "GT",
+          "right": 0
+        },
+        {
+          "left": "CLOSE",
+          "comparison": "GT",
+          "right": "TREND"
+        }
+      ]
+    },
+    "exitRules": {
+      "stopLossPercent": 25,
+      "takeProfitPercent": 500,
+      "maximumHoldingBars": 42
+    },
+    "positionSizing": {
+      "method": "PERCENT_OF_EQUITY",
+      "value": 19
+    },
+    "orderInstructions": {
+      "orderType": "MARKET",
+      "timeInForce": "GTC"
+    },
+    "riskLimits": {
+      "maximumOpenPositions": 5,
+      "maximumDailyTrades": 10,
+      "maximumDailyLossPercent": 10,
+      "maximumDrawdownPercent": 50,
+      "maximumPositionPercent": 25,
+      "allowShort": false
+    },
+    "inactivityConditions": [
+      "STALE_MARKET_DATA",
+      "MISSING_HISTORY",
+      "PROVIDER_UNAVAILABLE"
+    ]
+  }
+}

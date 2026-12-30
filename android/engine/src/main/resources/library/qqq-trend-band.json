@@ -1,0 +1,221 @@
+{
+  "id": "qqq-trend-band",
+  "name": "Nasdaq 100 trend band",
+  "summary": "Holds QQQ above its 200-day average (buys 1% above it, sells 3% below it, so small wiggles do not trade). Gives up some return in strong years in exchange for avoiding most of the deep drops: in 2022-2026 its worst drop was less than half of buy-and-hold.",
+  "backtest": "Real daily history from Yahoo Finance (split- and dividend-adjusted) to December 29, 2026, replayed in this app's backtest engine with its default stock costs (0.1% spread, 2 bps slippage), $10,000 start for each period. For comparison, holding QQQ made +73% in 2022-2026 with a 35% worst drop.",
+  "results": [
+    {
+      "period": "2012-2026",
+      "returnPercent": "644.4",
+      "maxDrawdownPercent": "24.2",
+      "trades": 12,
+      "winRatePercent": "67"
+    },
+    {
+      "period": "2012-2021 (rules chosen here)",
+      "returnPercent": "355.8",
+      "maxDrawdownPercent": "24.2",
+      "trades": 8,
+      "winRatePercent": "63"
+    },
+    {
+      "period": "2022-2026 (never used to choose the rules)",
+      "returnPercent": "61.4",
+      "maxDrawdownPercent": "15.6",
+      "trades": 5,
+      "winRatePercent": "60"
+    },
+    {
+      "period": "2012",
+      "returnPercent": "9.3",
+      "maxDrawdownPercent": "12.9",
+      "trades": 2,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2013",
+      "returnPercent": "30.6",
+      "maxDrawdownPercent": "5.6",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2014",
+      "returnPercent": "18.9",
+      "maxDrawdownPercent": "7.9",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2015",
+      "returnPercent": "-3.9",
+      "maxDrawdownPercent": "16.8",
+      "trades": 2,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2016",
+      "returnPercent": "3.6",
+      "maxDrawdownPercent": "7.5",
+      "trades": 2,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2017",
+      "returnPercent": "29.4",
+      "maxDrawdownPercent": "4.6",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2018",
+      "returnPercent": "1.4",
+      "maxDrawdownPercent": "13.7",
+      "trades": 2,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2019",
+      "returnPercent": "22.3",
+      "maxDrawdownPercent": "10.4",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2020",
+      "returnPercent": "33.0",
+      "maxDrawdownPercent": "23.4",
+      "trades": 2,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2021",
+      "returnPercent": "27.3",
+      "maxDrawdownPercent": "10.1",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2022",
+      "returnPercent": "-13.2",
+      "maxDrawdownPercent": "13.2",
+      "trades": 1,
+      "winRatePercent": "0"
+    },
+    {
+      "period": "2023",
+      "returnPercent": "37.3",
+      "maxDrawdownPercent": "10.1",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2024",
+      "returnPercent": "25.8",
+      "maxDrawdownPercent": "12.5",
+      "trades": 1,
+      "winRatePercent": "100"
+    },
+    {
+      "period": "2025",
+      "returnPercent": "10.6",
+      "maxDrawdownPercent": "11.5",
+      "trades": 2,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2026",
+      "returnPercent": "-2.5",
+      "maxDrawdownPercent": "15.1",
+      "trades": 3,
+      "winRatePercent": "33"
+    }
+  ],
+  "plan": {
+    "schemaVersion": "1.0",
+    "metadata": {
+      "name": "Nasdaq 100 trend band",
+      "assetClass": "US_EQUITY",
+      "timeframe": "1d",
+      "createdBy": "IMPORTED",
+      "direction": "LONG_ONLY",
+      "description": "Holds QQQ while it is in an uptrend and steps aside in deep downtrends. Buys when the close rises 1% above the 200-day average and sells only when it falls 3% below it; the gap between the two lines avoids most false signals around the average. Gave up a little return in 2022-2026 but roughly halved the worst drop."
+    },
+    "universe": {
+      "symbols": [
+        "QQQ"
+      ]
+    },
+    "dataRequirements": {
+      "minimumHistoryBars": 210,
+      "maximumQuoteAgeSeconds": 3600,
+      "indicators": [
+        {
+          "id": "TREND",
+          "type": "SMA",
+          "period": 200
+        },
+        {
+          "id": "UP",
+          "type": "LEVEL",
+          "from": 0,
+          "to": "TREND",
+          "ratio": 1.01
+        },
+        {
+          "id": "DOWN",
+          "type": "LEVEL",
+          "from": 0,
+          "to": "TREND",
+          "ratio": 0.97
+        }
+      ]
+    },
+    "entryRules": {
+      "operator": "ALL",
+      "conditions": [
+        {
+          "left": "CLOSE",
+          "comparison": "GT",
+          "right": "UP"
+        }
+      ]
+    },
+    "exitRules": {
+      "stopLossPercent": 30,
+      "takeProfitPercent": 500,
+      "maximumHoldingBars": 1000,
+      "conditions": {
+        "operator": "ANY",
+        "conditions": [
+          {
+            "left": "CLOSE",
+            "comparison": "LT",
+            "right": "DOWN"
+          }
+        ]
+      }
+    },
+    "positionSizing": {
+      "method": "PERCENT_OF_EQUITY",
+      "value": 95
+    },
+    "orderInstructions": {
+      "orderType": "MARKET",
+      "timeInForce": "GTC"
+    },
+    "riskLimits": {
+      "maximumOpenPositions": 1,
+      "maximumDailyTrades": 5,
+      "maximumDailyLossPercent": 10,
+      "maximumDrawdownPercent": 60,
+      "maximumPositionPercent": 100,
+      "allowShort": false
+    },
+    "inactivityConditions": [
+      "STALE_MARKET_DATA",
+      "MISSING_HISTORY",
+      "PROVIDER_UNAVAILABLE"
+    ]
+  }
+}

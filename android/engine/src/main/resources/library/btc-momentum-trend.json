@@ -1,0 +1,208 @@
+{
+  "id": "btc-momentum-trend",
+  "name": "Bitcoin momentum trend",
+  "summary": "Holds BTC while it is above its 100-day average and higher than 30 days ago; otherwise waits in cash. Chosen on 2014-2021 and tested unseen on 2022-2026: it made money while holding BTC was flat, with less than half the worst drop.",
+  "backtest": "Real daily history (Bitstamp BTC/USD, Yahoo ETH/USD) to December 29, 2026, replayed in this app's backtest engine with its default crypto costs (0.2% spread, 2 bps slippage), $10,000 start for each period. For comparison, holding BTC made +2% in 2022-2026 with a 67% worst drop.",
+  "results": [
+    {
+      "period": "2014-2026",
+      "returnPercent": "38154.2",
+      "maxDrawdownPercent": "50.3",
+      "trades": 108,
+      "winRatePercent": "44"
+    },
+    {
+      "period": "2014-2021 (rules chosen here)",
+      "returnPercent": "10009.7",
+      "maxDrawdownPercent": "50.3",
+      "trades": 69,
+      "winRatePercent": "46"
+    },
+    {
+      "period": "2022-2026 (never used to choose the rules)",
+      "returnPercent": "278.4",
+      "maxDrawdownPercent": "26.0",
+      "trades": 39,
+      "winRatePercent": "41"
+    },
+    {
+      "period": "2014",
+      "returnPercent": "-17.1",
+      "maxDrawdownPercent": "27.1",
+      "trades": 7,
+      "winRatePercent": "43"
+    },
+    {
+      "period": "2015",
+      "returnPercent": "31.4",
+      "maxDrawdownPercent": "23.3",
+      "trades": 5,
+      "winRatePercent": "60"
+    },
+    {
+      "period": "2016",
+      "returnPercent": "109.2",
+      "maxDrawdownPercent": "20.9",
+      "trades": 13,
+      "winRatePercent": "54"
+    },
+    {
+      "period": "2017",
+      "returnPercent": "492.2",
+      "maxDrawdownPercent": "33.7",
+      "trades": 10,
+      "winRatePercent": "50"
+    },
+    {
+      "period": "2018",
+      "returnPercent": "-24.1",
+      "maxDrawdownPercent": "39.9",
+      "trades": 7,
+      "winRatePercent": "14"
+    },
+    {
+      "period": "2019",
+      "returnPercent": "96.5",
+      "maxDrawdownPercent": "36.9",
+      "trades": 9,
+      "winRatePercent": "33"
+    },
+    {
+      "period": "2020",
+      "returnPercent": "199.4",
+      "maxDrawdownPercent": "18.6",
+      "trades": 10,
+      "winRatePercent": "60"
+    },
+    {
+      "period": "2021",
+      "returnPercent": "62.5",
+      "maxDrawdownPercent": "24.3",
+      "trades": 12,
+      "winRatePercent": "58"
+    },
+    {
+      "period": "2022",
+      "returnPercent": "-11.4",
+      "maxDrawdownPercent": "20.4",
+      "trades": 3,
+      "winRatePercent": "0"
+    },
+    {
+      "period": "2023",
+      "returnPercent": "119.2",
+      "maxDrawdownPercent": "12.3",
+      "trades": 7,
+      "winRatePercent": "71"
+    },
+    {
+      "period": "2024",
+      "returnPercent": "60.7",
+      "maxDrawdownPercent": "16.8",
+      "trades": 16,
+      "winRatePercent": "44"
+    },
+    {
+      "period": "2025",
+      "returnPercent": "-0.6",
+      "maxDrawdownPercent": "16.4",
+      "trades": 11,
+      "winRatePercent": "27"
+    },
+    {
+      "period": "2026",
+      "returnPercent": "16.8",
+      "maxDrawdownPercent": "7.9",
+      "trades": 3,
+      "winRatePercent": "33"
+    }
+  ],
+  "plan": {
+    "schemaVersion": "1.0",
+    "metadata": {
+      "name": "Bitcoin momentum trend",
+      "assetClass": "CRYPTO",
+      "timeframe": "1d",
+      "createdBy": "IMPORTED",
+      "direction": "LONG_ONLY",
+      "description": "Hold BTC while two things are true: the daily close is above its 100-day average and higher than 30 days ago. Sell when either fails and wait in cash. Chosen on 2014-2021 history and tested unseen on 2022-2026, when it made money while simply holding lost; it is in cash through most of every bear market."
+    },
+    "universe": {
+      "symbols": [
+        "BTC-USD"
+      ]
+    },
+    "dataRequirements": {
+      "minimumHistoryBars": 130,
+      "maximumQuoteAgeSeconds": 3600,
+      "indicators": [
+        {
+          "id": "TREND",
+          "type": "SMA",
+          "period": 100
+        },
+        {
+          "id": "MOM",
+          "type": "ROC",
+          "period": 30
+        }
+      ]
+    },
+    "entryRules": {
+      "operator": "ALL",
+      "conditions": [
+        {
+          "left": "CLOSE",
+          "comparison": "GT",
+          "right": "TREND"
+        },
+        {
+          "left": "MOM",
+          "comparison": "GT",
+          "right": 0
+        }
+      ]
+    },
+    "exitRules": {
+      "stopLossPercent": 30,
+      "takeProfitPercent": 500,
+      "maximumHoldingBars": 1000,
+      "conditions": {
+        "operator": "ANY",
+        "conditions": [
+          {
+            "left": "CLOSE",
+            "comparison": "LT",
+            "right": "TREND"
+          },
+          {
+            "left": "MOM",
+            "comparison": "LT",
+            "right": 0
+          }
+        ]
+      }
+    },
+    "positionSizing": {
+      "method": "PERCENT_OF_EQUITY",
+      "value": 95
+    },
+    "orderInstructions": {
+      "orderType": "MARKET",
+      "timeInForce": "GTC"
+    },
+    "riskLimits": {
+      "maximumOpenPositions": 1,
+      "maximumDailyTrades": 5,
+      "maximumDailyLossPercent": 10,
+      "maximumDrawdownPercent": 70,
+      "maximumPositionPercent": 100,
+      "allowShort": false
+    },
+    "inactivityConditions": [
+      "STALE_MARKET_DATA",
+      "MISSING_HISTORY",
+      "PROVIDER_UNAVAILABLE"
+    ]
+  }
+}

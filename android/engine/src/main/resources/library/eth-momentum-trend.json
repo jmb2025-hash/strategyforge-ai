@@ -1,0 +1,180 @@
+{
+  "id": "eth-momentum-trend",
+  "name": "Ethereum momentum trend",
+  "summary": "The same momentum-and-trend rule on ETH: holds it while above its 100-day average and higher than 30 days ago. In 2022-2026, when holding ETH lost more than half, this rule finished well ahead.",
+  "backtest": "Real daily history (Bitstamp BTC/USD, Yahoo ETH/USD) to December 29, 2026, replayed in this app's backtest engine with its default crypto costs (0.2% spread, 2 bps slippage), $10,000 start for each period. For comparison, holding ETH made -58% in 2022-2026 with a 74% worst drop.",
+  "results": [
+    {
+      "period": "2018-2026",
+      "returnPercent": "1977.4",
+      "maxDrawdownPercent": "59.9",
+      "trades": 80,
+      "winRatePercent": "31"
+    },
+    {
+      "period": "2018-2021 (rules chosen here)",
+      "returnPercent": "1095.8",
+      "maxDrawdownPercent": "50.0",
+      "trades": 31,
+      "winRatePercent": "48"
+    },
+    {
+      "period": "2022-2026 (never used to choose the rules)",
+      "returnPercent": "73.7",
+      "maxDrawdownPercent": "38.9",
+      "trades": 49,
+      "winRatePercent": "20"
+    },
+    {
+      "period": "2018",
+      "returnPercent": "-16.1",
+      "maxDrawdownPercent": "19.8",
+      "trades": 1,
+      "winRatePercent": "0"
+    },
+    {
+      "period": "2019",
+      "returnPercent": "24.1",
+      "maxDrawdownPercent": "36.1",
+      "trades": 9,
+      "winRatePercent": "33"
+    },
+    {
+      "period": "2020",
+      "returnPercent": "255.2",
+      "maxDrawdownPercent": "32.0",
+      "trades": 11,
+      "winRatePercent": "55"
+    },
+    {
+      "period": "2021",
+      "returnPercent": "224.7",
+      "maxDrawdownPercent": "50.0",
+      "trades": 11,
+      "winRatePercent": "64"
+    },
+    {
+      "period": "2022",
+      "returnPercent": "-31.2",
+      "maxDrawdownPercent": "38.9",
+      "trades": 5,
+      "winRatePercent": "0"
+    },
+    {
+      "period": "2023",
+      "returnPercent": "35.6",
+      "maxDrawdownPercent": "24.8",
+      "trades": 16,
+      "winRatePercent": "25"
+    },
+    {
+      "period": "2024",
+      "returnPercent": "2.1",
+      "maxDrawdownPercent": "32.3",
+      "trades": 13,
+      "winRatePercent": "23"
+    },
+    {
+      "period": "2025",
+      "returnPercent": "67.4",
+      "maxDrawdownPercent": "21.9",
+      "trades": 6,
+      "winRatePercent": "33"
+    },
+    {
+      "period": "2026",
+      "returnPercent": "5.7",
+      "maxDrawdownPercent": "16.7",
+      "trades": 10,
+      "winRatePercent": "10"
+    }
+  ],
+  "plan": {
+    "schemaVersion": "1.0",
+    "metadata": {
+      "name": "Ethereum momentum trend",
+      "assetClass": "CRYPTO",
+      "timeframe": "1d",
+      "createdBy": "IMPORTED",
+      "direction": "LONG_ONLY",
+      "description": "Hold ETH while two things are true: the daily close is above its 100-day average and higher than 30 days ago. Sell when either fails and wait in cash. Chosen on 2014-2021 history and tested unseen on 2022-2026, when it made money while simply holding lost; it is in cash through most of every bear market."
+    },
+    "universe": {
+      "symbols": [
+        "ETH-USD"
+      ]
+    },
+    "dataRequirements": {
+      "minimumHistoryBars": 130,
+      "maximumQuoteAgeSeconds": 3600,
+      "indicators": [
+        {
+          "id": "TREND",
+          "type": "SMA",
+          "period": 100
+        },
+        {
+          "id": "MOM",
+          "type": "ROC",
+          "period": 30
+        }
+      ]
+    },
+    "entryRules": {
+      "operator": "ALL",
+      "conditions": [
+        {
+          "left": "CLOSE",
+          "comparison": "GT",
+          "right": "TREND"
+        },
+        {
+          "left": "MOM",
+          "comparison": "GT",
+          "right": 0
+        }
+      ]
+    },
+    "exitRules": {
+      "stopLossPercent": 30,
+      "takeProfitPercent": 500,
+      "maximumHoldingBars": 1000,
+      "conditions": {
+        "operator": "ANY",
+        "conditions": [
+          {
+            "left": "CLOSE",
+            "comparison": "LT",
+            "right": "TREND"
+          },
+          {
+            "left": "MOM",
+            "comparison": "LT",
+            "right": 0
+          }
+        ]
+      }
+    },
+    "positionSizing": {
+      "method": "PERCENT_OF_EQUITY",
+      "value": 95
+    },
+    "orderInstructions": {
+      "orderType": "MARKET",
+      "timeInForce": "GTC"
+    },
+    "riskLimits": {
+      "maximumOpenPositions": 1,
+      "maximumDailyTrades": 5,
+      "maximumDailyLossPercent": 10,
+      "maximumDrawdownPercent": 70,
+      "maximumPositionPercent": 100,
+      "allowShort": false
+    },
+    "inactivityConditions": [
+      "STALE_MARKET_DATA",
+      "MISSING_HISTORY",
+      "PROVIDER_UNAVAILABLE"
+    ]
+  }
+}

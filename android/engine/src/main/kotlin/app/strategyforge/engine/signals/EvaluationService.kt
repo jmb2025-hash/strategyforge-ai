@@ -99,6 +99,8 @@ data class SignalDraft(
     val setupId: String? = null,
     /** Chart-level stop and targets fixed at an entry signal (D-047). */
     val exitPlan: ExitPlan? = null,
+    /** The strategy's rank value for this symbol at an entry signal (D-084). */
+    val rank: BigDecimal? = null,
 )
 
 /**
@@ -229,9 +231,27 @@ class EvaluationService(
             return EvaluationSummary(s.id, bucket, "BLOCKED", 0, details.joinToString("; "))
         }
         var created = 0
-        drafts.forEach { d -> if (emit(a, def, evaluationId, bucket, d, now)) created++ }
+        ranked(a, def, drafts).forEach { d -> if (emit(a, def, evaluationId, bucket, d, now)) created++ }
         finishEvaluation(evaluationId, "COMPLETED", mapOf("signals" to created, "symbols" to def.symbols.size))
         return EvaluationSummary(s.id, bucket, "COMPLETED", created, "$created signal(s)")
+    }
+
+    /**
+     * With a rank (D-084), exits go first and entries only fill the strategy's free position slots, best
+     * rank first; the rest are not recommended this bar. Without one, drafts keep the universe order.
+     */
+    private fun ranked(
+        a: Activation,
+        def: StrategyDefinition,
+        drafts: List<SignalDraft>,
+    ): List<SignalDraft> {
+        val r = def.rank ?: return drafts
+        val (entries, exits) = drafts.partition { it.action.startsWith("ENTER") }
+        val setups = def.setupsOrSelf()
+        val held = planHoldings(a, setups.first().id, setups.map { it.id }.toSet()).map { it.instrumentId }.toSet().size
+        val free = (def.risk.maximumOpenPositions - held).coerceAtLeast(0)
+        val cmp = compareBy<BigDecimal> { it }.let { if (r.descending) it.reversed() else it }
+        return exits + entries.sortedWith(compareBy(nullsLast(cmp)) { it.rank }).take(free)
     }
 
     private fun claim(
@@ -423,7 +443,8 @@ class EvaluationService(
                     " Stop ${st.setScale(2, RoundingMode.HALF_EVEN).toPlainString()}" +
                         exitPlan.targets.joinToString("") { tg -> ", target ${tg.price.setScale(2, RoundingMode.HALF_EVEN).toPlainString()}" } + "."
                 } ?: ""
-            return SignalDraft(i, if (short) "ENTER_SHORT" else "ENTER_LONG", side, qty, if (limit != null) OrderType.LIMIT else OrderType.MARKET, limit, last, triggered, rationale + planNote, setup.id, exitPlan)
+            val rank = def.rank?.let { ev.value(it.by, idx) }
+            return SignalDraft(i, if (short) "ENTER_SHORT" else "ENTER_LONG", side, qty, if (limit != null) OrderType.LIMIT else OrderType.MARKET, limit, last, triggered, rationale + planNote, setup.id, exitPlan, rank)
         }
         return null
     }

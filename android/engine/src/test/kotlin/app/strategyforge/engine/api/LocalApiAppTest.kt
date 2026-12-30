@@ -503,10 +503,25 @@ class LocalApiAppTest {
         start()
         runBlocking {
             val lib = repo.library()
-            assertThat(lib.map { it.id }).containsExactly("btc-trend-core", "btc-daily-trend-dip-rip", "chart-champions-v3", "spy-trend-core", "index-dip-score", "large-cap-dip-score")
-            assertThat(lib.filter { it.assetClass == "CRYPTO" }).allMatch { it.results.size == 12 }
-            assertThat(lib.filter { it.assetClass == "US_EQUITY" }.map { it.id }).containsExactly("spy-trend-core", "index-dip-score", "large-cap-dip-score")
-            assertThat(lib.filter { it.assetClass == "US_EQUITY" }).allMatch { it.results.size == 15 }
+            assertThat(lib.map { it.id }).containsExactly(
+                "btc-trend-core",
+                "btc-daily-trend-dip-rip",
+                "chart-champions-v3",
+                "spy-trend-core",
+                "index-dip-score",
+                "large-cap-dip-score",
+                "btc-momentum-trend",
+                "eth-momentum-trend",
+                "large-cap-momentum-leaders",
+                "large-cap-news-gap",
+                "qqq-trend-band",
+            )
+            assertThat(lib.filter { it.assetClass == "CRYPTO" && it.id in setOf("btc-trend-core", "btc-daily-trend-dip-rip", "chart-champions-v3") }).allMatch { it.results.size == 12 }
+            assertThat(lib.filter { it.assetClass == "US_EQUITY" }.map { it.id })
+                .containsExactly("spy-trend-core", "index-dip-score", "large-cap-dip-score", "large-cap-momentum-leaders", "large-cap-news-gap", "qqq-trend-band")
+            assertThat(lib.filter { it.id in setOf("spy-trend-core", "index-dip-score", "large-cap-dip-score") }).allMatch { it.results.size == 15 }
+            // Every plan shows its whole span, the years the rules were chosen on, the unseen years, then each year (D-084 plans too).
+            assertThat(lib).allMatch { it.results.size >= 12 }
             assertThat(lib).allMatch { it.strategyId == null }
             lib.forEach { p ->
                 val r = repo.addLibraryPlan(p.id)
@@ -516,7 +531,7 @@ class LocalApiAppTest {
                         .orEmpty()
                         .filter { it.severity == "ERROR" }
                 // The demo replay data has only a few stock symbols; with live stock data these plans validate.
-                if (p.id == "index-dip-score" || p.id == "large-cap-dip-score") {
+                if (p.id in setOf("index-dip-score", "large-cap-dip-score", "large-cap-momentum-leaders", "large-cap-news-gap")) {
                     assertThat(errors.map { it.code }.toSet()).`as`(errors.toString()).isSubsetOf(setOf("NO_MARKET_DATA"))
                 } else {
                     assertThat(r.strategy.status).`as`("${p.id}: ${r.validation?.issues}").isEqualTo("VALIDATED")
@@ -528,6 +543,13 @@ class LocalApiAppTest {
             val dip = after.first { it.id == "btc-daily-trend-dip-rip" }
             assertThat(dip.timeframe).isEqualTo("1d")
             assertThat(repo.strategy(dip.strategyId!!).value().explanation).contains("RSI")
+            // D-084: numeric level starts read in plain English (the 31-stock plans need live stock data to validate here;
+            // their ranking text is covered by MomentumCalendarRankTest).
+            val band = after.first { it.id == "qqq-trend-band" }
+            assertThat(repo.strategy(band.strategyId!!).value().explanation).contains("1.01 x the 200-bar simple moving average")
+            val mom = after.first { it.id == "btc-momentum-trend" }
+            val mb = repo.runBacktest(mom.strategyId!!, "2026-02-01T00:00:00Z", "2026-06-22T00:00:00Z", "10000")
+            assertThat(repo.backtests(mom.strategyId!!).first { it.id == mb.id }.status).isEqualTo("COMPLETED")
             val b = repo.runBacktest(dip.strategyId!!, "2026-02-01T00:00:00Z", "2026-06-22T00:00:00Z", "10000")
             val done = repo.backtests(dip.strategyId!!).first { it.id == b.id }
             assertThat(done.status).`as`(done.error ?: "").isEqualTo("COMPLETED")

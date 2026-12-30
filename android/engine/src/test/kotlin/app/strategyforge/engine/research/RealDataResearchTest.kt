@@ -227,9 +227,10 @@ class RealDataResearchTest {
         }
 
     /**
-     * Stock research sweep: every plan JSON in SF_SWEEP_DIR runs on the daily bars of its universe
-     * from SF_STOCK_DIR, with the app's default stock costs, over the selection years (1998-2012),
-     * the unseen years (2013 on) and every calendar year. Starting capital SF_START (default 10,000).
+     * Research sweep: every plan JSON in SF_SWEEP_DIR runs on the daily bars of its universe from
+     * SF_STOCK_DIR (stocks and, for crypto plans, coins such as BTC-USD.csv), with the app's default
+     * costs, over the selection years (1998-2012), the unseen years (2013 on) and every calendar year.
+     * Starting capital SF_START (default 10,000).
      */
     @Test
     fun `sweep stock plans over daily history`() {
@@ -254,14 +255,40 @@ class RealDataResearchTest {
         dir!!.listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }.forEach { f ->
             val doc = JacksonCanonical.mapper.readTree(f) as com.fasterxml.jackson.databind.node.ObjectNode
             // The test engine only has replay data for a few symbols: validate the rules with SPY, run on the real universe.
-            val probe = doc.deepCopy().also { (it.path("universe") as com.fasterxml.jackson.databind.node.ObjectNode).putArray("symbols").add("SPY") }
+            val crypto = doc.path("metadata").path("assetClass").asText() == "CRYPTO"
+            val probe = doc.deepCopy().also { (it.path("universe") as com.fasterxml.jackson.databind.node.ObjectNode).putArray("symbols").add(if (crypto) "BTC-USD" else "SPY") }
             val v = validator.validateDocument(probe)
             if (v.document == null || v.errors.isNotEmpty()) {
                 println("SWEEP ${f.nameWithoutExtension} INVALID ${v.errors.map { it.code + ": " + it.message }}")
                 return@forEach
             }
             val def = StrategyDefinition.from(v.document!!.deepCopy().also { it.set<com.fasterxml.jackson.databind.JsonNode>("universe", doc.path("universe")) })
-            val series = def.symbols.map { sym -> SymbolSeries(sym, AssetClass.US_EQUITY, cache.getOrPut(sym) { stockBars(stocks!!, sym) }, BigDecimal("0.01"), BigDecimal.ONE, BigDecimal.ONE) }
+            val series =
+                def.symbols.map { sym ->
+                    val bars = cache.getOrPut(sym) { stockBars(stocks!!, sym) }
+                    if (crypto) {
+                        SymbolSeries(sym, AssetClass.CRYPTO, bars, BigDecimal("0.01"), BigDecimal("0.00000001"), BigDecimal("0.00000001"))
+                    } else {
+                        SymbolSeries(sym, AssetClass.US_EQUITY, bars, BigDecimal("0.01"), BigDecimal.ONE, BigDecimal.ONE)
+                    }
+                }
+            if (System.getenv("SF_DEBUG") != null) {
+                val s0 = series.first()
+                val ev =
+                    app.strategyforge.engine.strategy
+                        .RuleEvaluator(
+                            s0.bars,
+                            app.strategyforge.engine.strategy.Indicators
+                                .compute(
+                                    def.indicators,
+                                    s0.bars,
+                                    app.strategyforge.engine.strategy.SeriesContext
+                                        .of(def.timeframe, def.assetClass),
+                                ),
+                        )
+                val fires = s0.bars.indices.count { ev.evaluate(def.entry, it) }
+                println("SWEEP-DEBUG ${f.nameWithoutExtension} history=${def.minimumHistoryBars} ${s0.symbol} bars=${s0.bars.size} ${s0.bars.firstOrNull()?.openTime}..${s0.bars.lastOrNull()?.openTime} entryBars=$fires")
+            }
             periods.forEach { (name, w) ->
                 val params = BacktestParams(Instant.parse(w.first), Instant.parse(w.second), start, CostModel())
                 val out = BacktestEngine(def, params).run(series)

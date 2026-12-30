@@ -4,7 +4,13 @@ import java.math.BigDecimal
 
 /** Plain-English explanation of a validated strategy (FR-046). Deterministic; no AI involved. */
 object StrategyExplainer {
-    fun explain(d: StrategyDefinition): String = if (d.isPlan) plan(d) else single(d)
+    fun explain(d: StrategyDefinition): String = (if (d.isPlan) plan(d) else single(d)) + rankText(d)
+
+    /** How free position slots are shared out when several symbols signal at once (D-084). */
+    private fun rankText(d: StrategyDefinition): String {
+        val r = d.rank ?: return ""
+        return " When more symbols signal an entry than there are free position slots (${d.risk.maximumOpenPositions} at most), those with the ${if (r.descending) "highest" else "lowest"} ${operand(r.by, d).removePrefix("the ")} are bought first."
+    }
 
     private fun market(d: StrategyDefinition): String {
         val universe = if (d.symbols.size <= 8) d.symbols.joinToString(", ") else "${d.symbols.take(8).joinToString(", ")} and ${d.symbols.size - 8} more"
@@ -233,6 +239,13 @@ object StrategyExplainer {
                         IndicatorType.SWING_HIGH -> "the latest swing high (resistance, ${spec.period} bars each side)"
                         IndicatorType.SWING_LOW -> "the latest swing low (support, ${spec.period} bars each side)"
                         IndicatorType.RELATIVE_VOLUME -> "volume relative to its ${spec.period}-bar average"
+                        IndicatorType.ROC -> "the ${spec.period}-bar % change (momentum)"
+                        IndicatorType.CALENDAR ->
+                            return when (o.component) {
+                                "month" -> "the month (1 = January ... 12 = December)"
+                                "dayOfWeek" -> "the weekday (1 = Monday ... 7 = Sunday)"
+                                else -> "the day of the month"
+                            }
                         IndicatorType.BULLISH_ENGULFING -> "a bullish engulfing candle (1 = yes)"
                         IndicatorType.BEARISH_ENGULFING -> "a bearish engulfing candle (1 = yes)"
                         IndicatorType.HAMMER -> "a hammer candle (1 = yes)"
@@ -246,7 +259,11 @@ object StrategyExplainer {
                             "the VWAP anchored at the ${if (spec.anchorPoint == AnchorPoint.HIGHEST_HIGH) "highest high" else "lowest low"} of the previous ${spec.period} bars"
                         IndicatorType.FIBONACCI -> return fib(spec, o.component)
                         IndicatorType.VOLUME_PROFILE -> return profile(spec, o.component)
-                        IndicatorType.LEVEL -> return "the level ${spec.ratio?.stripTrailingZeros()?.toPlainString()} of the way from ${spec.from?.let { operand(it, d) }} to ${spec.to?.let { operand(it, d) }}"
+                        IndicatorType.LEVEL -> {
+                            val from = spec.from
+                            if (from is Operand.Constant && from.value.signum() == 0) return "${spec.ratio?.stripTrailingZeros()?.toPlainString()} x ${spec.to?.let { operand(it, d) }}"
+                            return "the level ${spec.ratio?.stripTrailingZeros()?.toPlainString()} of the way from ${spec.from?.let { operand(it, d) }} to ${spec.to?.let { operand(it, d) }}"
+                        }
                         IndicatorType.ROUND_NUMBER ->
                             return "the round number (multiple of ${spec.step?.stripTrailingZeros()?.toPlainString()}) ${if (o.component == "above") "above" else "at or below"} the close"
                         IndicatorType.NAKED_POC ->

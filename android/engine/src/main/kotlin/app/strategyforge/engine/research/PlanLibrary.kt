@@ -31,7 +31,21 @@ data class LibraryPlan(
  * other strategy file, so it is validated and versioned the same way and can be put in a slot.
  */
 object PlanLibrary {
-    val IDS = listOf("btc-trend-core", "btc-daily-trend-dip-rip", "chart-champions-v3", "spy-trend-core", "index-dip-score", "large-cap-dip-score")
+    val IDS =
+        listOf(
+            "btc-trend-core",
+            "btc-daily-trend-dip-rip",
+            "chart-champions-v3",
+            "spy-trend-core",
+            "index-dip-score",
+            "large-cap-dip-score",
+            // December 2026 research (D-084): rules chosen on 2012-2021 (crypto 2014-2021), tested unseen on 2022-2026.
+            "btc-momentum-trend",
+            "eth-momentum-trend",
+            "large-cap-momentum-leaders",
+            "large-cap-news-gap",
+            "qqq-trend-band",
+        )
 
     val all: List<LibraryPlan> by lazy { IDS.map(::load) }
 

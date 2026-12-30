@@ -45,6 +45,10 @@ enum class IndicatorType {
     LEVEL,
     ROUND_NUMBER,
     NAKED_POC,
+
+    // Momentum and the calendar (D-084): percent change over N bars, and each bar's month and weekday.
+    ROC,
+    CALENDAR,
     ;
 
     /** Pattern detectors take no period. */
@@ -58,7 +62,7 @@ enum class IndicatorType {
 
         /** Types that can be computed on daily, weekly or monthly bars inside a faster strategy. */
         val HIGHER_TIMEFRAME_CAPABLE =
-            setOf(SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI) + PATTERNS
+            setOf(SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI, ROC) + PATTERNS
     }
 }
 
@@ -167,7 +171,8 @@ data class IndicatorSpec(
             IndicatorType.EMA -> period!! * 3
             IndicatorType.RSI, IndicatorType.ATR -> period!! * 3 + 1
             IndicatorType.MACD -> slowPeriod!! * 3 + signalPeriod!!
-            IndicatorType.HIGHEST, IndicatorType.LOWEST, IndicatorType.RELATIVE_VOLUME -> period!! + 1
+            IndicatorType.HIGHEST, IndicatorType.LOWEST, IndicatorType.RELATIVE_VOLUME, IndicatorType.ROC -> period!! + 1
+            IndicatorType.CALENDAR -> 1
             // A swing point needs [period] bars on each side; allow room to find one.
             IndicatorType.SWING_HIGH, IndicatorType.SWING_LOW -> period!! * 6 + 1
             IndicatorType.MORNING_STAR, IndicatorType.EVENING_STAR -> 3
@@ -194,11 +199,15 @@ data class IndicatorSpec(
             IndicatorType.FUNDING_RATE -> setOf("value", "annualized")
             IndicatorType.CVD -> setOf("value", "delta")
             IndicatorType.ROUND_NUMBER, IndicatorType.NAKED_POC -> setOf("above", "below")
+            IndicatorType.CALENDAR -> CALENDAR_COMPONENTS
             else -> setOf("value")
         }
 
     companion object {
         val PERIOD_COMPONENTS = setOf("open", "high", "low", "prevOpen", "prevHigh", "prevLow", "prevClose", "prevEq")
+
+        /** Month 1-12, weekday 1 (Monday) to 7 (Sunday) and day of the month, on the strategy's calendar (D-084). */
+        val CALENDAR_COMPONENTS = setOf("month", "dayOfWeek", "dayOfMonth")
     }
 }
 
@@ -320,6 +329,15 @@ data class StrategyRiskLimits(
     val maximumDailyLosingTrades: Int? = null,
 )
 
+/**
+ * Entry priority across symbols (D-084): when more symbols signal an entry on one bar than there are
+ * free position slots, those with the highest [by] value (lowest when not [descending]) are taken first.
+ */
+data class EntryRank(
+    val by: Operand,
+    val descending: Boolean = true,
+)
+
 /** Parsed, validated strategy definition used by backtests and live evaluation. */
 data class StrategyDefinition(
     val name: String,
@@ -344,6 +362,8 @@ data class StrategyDefinition(
     val setups: List<Setup> = emptyList(),
     /** Plan-wide context and policies (D-045). */
     val plan: PlanRules = PlanRules.DEFAULT,
+    /** Which symbols get the free position slots first when several signal an entry on the same bar (D-084). */
+    val rank: EntryRank? = null,
 ) {
     val isPlan: Boolean get() = setups.isNotEmpty()
 
@@ -490,6 +510,7 @@ data class StrategyDefinition(
                     ),
                 inactivityConditions = doc["inactivityConditions"].map { it.asText() }.toSet(),
                 shortEntry = doc["shortEntryRules"]?.let { group(it) },
+                rank = doc["universe"]["rankBy"]?.let { EntryRank(operand(it), doc["universe"]["rankOrder"]?.asText() != "ASC") },
             ).let { d ->
                 // The history requirement is never below what the indicators need (D-042).
                 val offsets = maxOf(maxOffset(d.entry), maxOffset(d.shortEntry), maxOffset(d.exit.conditions), maxOffset(d.exit.shortConditions))

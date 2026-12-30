@@ -239,6 +239,28 @@ object Indicators {
             }
         }
 
+    /** Percent change of [x] over the [period] bars before each bar: 100 x (x[i] / x[i - period] - 1) (D-084). */
+    fun roc(
+        x: List<BigDecimal>,
+        period: Int,
+    ): List<BigDecimal?> =
+        x.indices.map { i ->
+            if (i < period || x[i - period].signum() == 0) null else x[i].divide(x[i - period], MC).subtract(BigDecimal.ONE).multiply(BigDecimal(100))
+        }
+
+    /** Each bar's month, weekday (1 = Monday) and day of the month, on the strategy's calendar (D-084). */
+    fun calendar(
+        bars: List<CandleData>,
+        ctx: SeriesContext,
+    ): Map<String, List<BigDecimal?>> {
+        val days = bars.map { it.openTime.atZone(ctx.zone).toLocalDate() }
+        return mapOf(
+            "month" to days.map { BigDecimal(it.monthValue) },
+            "dayOfWeek" to days.map { BigDecimal(it.dayOfWeek.value) },
+            "dayOfMonth" to days.map { BigDecimal(it.dayOfMonth) },
+        )
+    }
+
     // ------------------------------------------------------------------ candlestick patterns (D-036)
 
     private fun body(b: CandleData) = b.close.subtract(b.open).abs()
@@ -365,6 +387,8 @@ object Indicators {
                 IndicatorType.SWING_HIGH -> out["${s.id}.value"] = swingHigh(bars, s.period!!)
                 IndicatorType.SWING_LOW -> out["${s.id}.value"] = swingLow(bars, s.period!!)
                 IndicatorType.RELATIVE_VOLUME -> out["${s.id}.value"] = relativeVolume(bars, s.period!!)
+                IndicatorType.ROC -> out["${s.id}.value"] = roc(src, s.period!!)
+                IndicatorType.CALENDAR -> calendar(bars, ctx).forEach { (k, v) -> out["${s.id}.$k"] = v }
                 IndicatorType.PERIOD_LEVELS -> periodLevels(bars, s.anchor!!, ctx).forEach { (k, v) -> out["${s.id}.$k"] = v }
                 IndicatorType.VWAP -> out["${s.id}.value"] = vwap(bars, s.anchor!!, ctx)
                 IndicatorType.ANCHORED_VWAP -> out["${s.id}.value"] = anchoredVwap(bars, s.period!!, s.anchorPoint ?: AnchorPoint.LOWEST_LOW)

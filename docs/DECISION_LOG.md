@@ -1343,3 +1343,30 @@ When a conflict is unresolved, the safest reversible option is selected.
 - **Date:** 2026-12-30
 - **Context:** The 1.25.2 phone release was held back by the security scan. The phone app's SBOM has no findings; every finding is in the legacy `backend/` server: Tomcat 10.1.60 (CVE-2026-118028), httpclient5 5.5.2 (CVE-2026-71290), Guava 33.4.0 (CVE-2026-102554), and Spring findings fixed only in Spring Framework 7 / Spring Boot 4 (CVE-2026-47884 and CVE-2026-47890, whose D-068/D-076 acceptances expired on 2026-11-05, plus CVE-2026-47889, CVE-2026-59282, CVE-2026-59313, CVE-2026-59414).
 - **Decision:** Tomcat goes to 10.1.62, httpclient5 to 5.6.4 and Guava to 33.7.2, the fixed releases. The Spring findings remain open and still block the release gate: the owner decides whether to upgrade `backend/` to Spring Boot 4, retire it, or accept them again.
+
+## D-084 Momentum, calendar and ranking in the strategy language; five researched built-in plans
+
+- **Date:** 2026-12-30
+- **Context:** The owner asked for in-depth research on BTC, the TSX and US stocks over 2022-2026, checked against the ten years before, and for 5 to 10 strategies the app can run. Three findings could not be written in the strategy language:
+  - momentum (percent change over N bars);
+  - the calendar (the September weakness);
+  - "buy the strongest" across many symbols when there are few position slots.
+  - Bands such as "1% above the 200-day average" needed a LEVEL from a fixed number.
+- **Decision:**
+  - **ROC** (period N): 100 x (close / close N bars ago - 1). It can be computed on higher timeframes like other price indicators.
+  - **CALENDAR** (no parameters): the components month (1-12), dayOfWeek (1 = Monday) and dayOfMonth, on the strategy's calendar (New York days for US stocks, UTC days for crypto).
+  - **LEVEL `from` may be a number**, so from 0 with ratio 1.01 is 1.01 x the `to` series.
+  - **universe.rankBy and rankOrder (DESC/ASC).**
+    - In backtests, the entry pass visits symbols in rank order on each bar, so the best-ranked signals take the free slots.
+    - In live evaluation, exits go first; entries are sorted by rank and only as many as the free position slots are recommended.
+  - The validator checks that rankBy names a declared indicator and component, and that rankOrder is not given without rankBy. The schemas list the new types and components. StrategyExplainer and the AI research prompt describe all four features.
+  - **Five built-in plans:**
+    - Bitcoin momentum trend
+    - Ethereum momentum trend
+    - Large-cap momentum leaders
+    - Large-cap news gap momentum
+    - Nasdaq 100 trend band
+  - The rules were chosen on 2012-2021 (crypto 2014-2021) and tested unseen on 2022-2026. The results shown in the app come from this engine (RealDataResearchTest sweep on CI) with default costs.
+- **Rejected:** "Dips in leaders" and "S&P 500 skip September" both trailed buy-and-hold in the engine once costs and timing were included. They are listed in the research report.
+- **Follow-up:** cross-symbol conditions (VIX level, QQQ trend for BTC) were among the strongest findings, but the language cannot read another symbol's data yet.
+

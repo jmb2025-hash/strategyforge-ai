@@ -106,6 +106,15 @@
             "type": "string",
             "pattern": "^[A-Z][A-Z0-9.]{0,9}(-USD)?$"
           }
+        },
+        "rankBy": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}(\\.[A-Za-z]+)?$",
+          "description": "Indicator (ID or ID.component) or price field: when more symbols signal an entry than there are free slots, the highest value is taken first (D-084)"
+        },
+        "rankOrder": {
+          "type": "string",
+          "enum": ["DESC", "ASC"]
         }
       }
     },
@@ -210,7 +219,7 @@
           "properties": {
             "at": {
               "type": "string",
-              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
             },
             "bufferPercent": {
               "type": "number",
@@ -228,7 +237,7 @@
           "properties": {
             "at": {
               "type": "string",
-              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
             },
             "bufferPercent": {
               "type": "number",
@@ -250,7 +259,7 @@
             "properties": {
               "at": {
                 "type": "string",
-                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
               },
               "rMultiple": {
                 "type": "number",
@@ -278,7 +287,7 @@
             "properties": {
               "at": {
                 "type": "string",
-                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
               },
               "rMultiple": {
                 "type": "number",
@@ -495,7 +504,9 @@
             "CVD",
             "LEVEL",
             "ROUND_NUMBER",
-            "NAKED_POC"
+            "NAKED_POC",
+            "ROC",
+            "CALENDAR"
           ]
         },
         "period": {
@@ -559,12 +570,19 @@
           ]
         },
         "from": {
-          "type": "string",
-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+            },
+            {
+              "type": "number"
+            }
+          ]
         },
         "to": {
           "type": "string",
-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
         },
         "ratio": {
           "type": "number",
@@ -582,7 +600,7 @@
       "oneOf": [
         {
           "type": "string",
-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
+          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
         },
         {
           "type": "number",

@@ -87,13 +87,19 @@ object ResearchPrompts {
         - RELATIVE_VOLUME (period N) is this bar's volume divided by the average of the previous N bars: confirmation is
           {"left": "RVOL.value", "comparison": "GT", "right": 1.5}.
         - SMA or EMA with "source": "VOLUME" average the volume.
+        - ROC (period N) is the % change of the close over the previous N bars (momentum): 30-day momentum is
+          {"left": "MOM.value", "comparison": "GT", "right": 0}.
+        - CALENDAR (no parameters) has components month (1-12), dayOfWeek (1 = Monday) and dayOfMonth; skip September with
+          {"left": "CAL.month", "comparison": "LT", "right": 9} in an ANY group with {"left": "CAL.month", "comparison": "GT", "right": 9}.
+        - For a strategy over many symbols with few position slots, universe.rankBy (an indicator such as "MOM.value") and
+          rankOrder DESC or ASC choose which symbols are bought first when more signal than there are free slots.
         - Set dataRequirements.minimumHistoryBars to at least the longest lookback used (swing points need about 6 x period bars);
           the app raises it automatically when calendar or higher-timeframe indicators need more.
         Calendar levels, VWAP, Fibonacci and volume profile (all use only completed data):
         - PERIOD_LEVELS with "anchor" DAY, WEEK or MONTH has components open, high, low (the current period so far) and
           prevOpen, prevHigh, prevLow, prevClose, prevEq (the previous complete period; EQ is its midpoint). Weekly range
           extremes: {"left": "LOW", "comparison": "LT", "right": "WEEK.prevLow"}.
-        - Any of SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI
+        - Any of SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI, ROC
           and the candlestick patterns accepts "timeframe": "1d", "1w" or "1M" to be computed on daily, weekly or monthly bars,
           for example a weekly swing low {"id": "WSWING", "type": "SWING_LOW", "period": 3, "timeframe": "1w"}.
         - VWAP with "anchor" DAY, WEEK or MONTH is the session VWAP since that period began.
