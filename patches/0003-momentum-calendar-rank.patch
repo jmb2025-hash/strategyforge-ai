@@ -523,7 +523,7 @@ index 21ea17e..682e8bd 100644
          {
            "type": "number",
 diff --git a/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt b/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt
-index 67d67a7..cf258f0 100644
+index 67d67a7..371a8be 100644
 --- a/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt
 +++ b/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt
 @@ -227,9 +227,10 @@ class RealDataResearchTest {
@@ -540,7 +540,7 @@ index 67d67a7..cf258f0 100644
       */
      @Test
      fun `sweep stock plans over daily history`() {
-@@ -254,14 +255,23 @@ class RealDataResearchTest {
+@@ -254,14 +255,40 @@ class RealDataResearchTest {
          dir!!.listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }.forEach { f ->
              val doc = JacksonCanonical.mapper.readTree(f) as com.fasterxml.jackson.databind.node.ObjectNode
              // The test engine only has replay data for a few symbols: validate the rules with SPY, run on the real universe.
@@ -563,6 +563,23 @@ index 67d67a7..cf258f0 100644
 +                        SymbolSeries(sym, AssetClass.US_EQUITY, bars, BigDecimal("0.01"), BigDecimal.ONE, BigDecimal.ONE)
 +                    }
 +                }
++            if (System.getenv("SF_DEBUG") != null) {
++                val s0 = series.first()
++                val ev =
++                    app.strategyforge.engine.strategy
++                        .RuleEvaluator(
++                            s0.bars,
++                            app.strategyforge.engine.strategy.Indicators
++                                .compute(
++                                    def.indicators,
++                                    s0.bars,
++                                    app.strategyforge.engine.strategy.SeriesContext
++                                        .of(def.timeframe, def.assetClass),
++                                ),
++                        )
++                val fires = s0.bars.indices.count { ev.evaluate(def.entry, it) }
++                println("SWEEP-DEBUG ${f.nameWithoutExtension} history=${def.minimumHistoryBars} ${s0.symbol} bars=${s0.bars.size} ${s0.bars.firstOrNull()?.openTime}..${s0.bars.lastOrNull()?.openTime} entryBars=$fires")
++            }
              periods.forEach { (name, w) ->
                  val params = BacktestParams(Instant.parse(w.first), Instant.parse(w.second), start, CostModel())
                  val out = BacktestEngine(def, params).run(series)
