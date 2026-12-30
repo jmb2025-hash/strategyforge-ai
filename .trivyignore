@@ -5,9 +5,9 @@
 # 3.5.x / 6.2.x fix). First accepted 2026-10-06 (D-068, D-076). Re-accepted by the owner on 2026-12-30
 # for 30 days with the new findings (D-085). Review by 2027-01-29: upgrade backend/ to Spring Boot 4
 # or retire it.
-CVE-2026-47884 # spring-webmvc XsltView RCE; backend/ only, no XsltView used; owner accepted (D-068, D-085) exp:2027-01-29
-CVE-2026-47890 # spring-webmvc SSE; backend/ only, no server-sent events used; owner accepted (D-076, D-085) exp:2027-01-29
-CVE-2026-59313 # spring-webmvc; backend/ only; fix needs Spring Boot 4; owner accepted (D-085) exp:2027-01-29
-CVE-2026-47889 # spring-web; backend/ only; fix needs Spring Boot 4; owner accepted (D-085) exp:2027-01-29
-CVE-2026-59282 # spring-beans DoS; backend/ only; fix needs Spring Boot 4; owner accepted (D-085) exp:2027-01-29
-CVE-2026-59414 # spring-boot actuator authorization; backend/ only; no fixed 3.5.x release; owner accepted (D-085) exp:2027-01-29
+CVE-2026-47884 # spring-webmvc XsltView RCE; backend/ only, no XsltView used; owner accepted (D-068, D-085); review 2027-01-29 exp:2027-01-29
+CVE-2026-47890 # spring-webmvc SSE; backend/ only, no server-sent events used; owner accepted (D-076, D-085); review 2027-01-29 exp:2027-01-29
+CVE-2026-59313 # spring-webmvc; backend/ only; fix needs Spring Boot 4; owner accepted (D-085); review 2027-01-29 exp:2027-01-29
+CVE-2026-47889 # spring-web; backend/ only; fix needs Spring Boot 4; owner accepted (D-085); review 2027-01-29 exp:2027-01-29
+CVE-2026-59282 # spring-beans DoS; backend/ only; fix needs Spring Boot 4; owner accepted (D-085); review 2027-01-29 exp:2027-01-29
+CVE-2026-59414 # spring-boot actuator authorization; backend/ only; no fixed 3.5.x release; owner accepted (D-085); review 2027-01-29 exp:2027-01-29
