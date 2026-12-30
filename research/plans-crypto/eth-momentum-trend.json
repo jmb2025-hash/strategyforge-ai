@@ -76,7 +76,7 @@
     "maximumOpenPositions": 1,
     "maximumDailyTrades": 5,
     "maximumDailyLossPercent": 10,
-    "maximumDrawdownPercent": 60,
+    "maximumDrawdownPercent": 70,
     "maximumPositionPercent": 100,
     "allowShort": false
   },

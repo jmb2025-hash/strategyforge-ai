@@ -1,0 +1,19 @@
+== US sector momentum (9 SPDRs) top3 vs equal weight, monthly %
+3 V12-21: top +1.07 bot +1.23 all +1.16 t(top-all) -0.5  D22-26: top +1.01 bot +1.26 all +0.96 t(top-all) 0.2
+6 V12-21: top +1.06 bot +1.16 all +1.16 t(top-all) -0.6  D22-26: top +0.65 bot +1.30 all +0.96 t(top-all) -1.0
+12 V12-21: top +1.14 bot +1.12 all +1.16 t(top-all) -0.1  D22-26: top +1.30 bot +0.76 all +0.96 t(top-all) 1.3
+== TSX stock momentum ( 116 stocks) top 15 vs all, monthly %
+3 V12-21: top +1.62 bot +1.47 all +1.31 t 0.9  D22-26: top +1.35 bot +0.55 all +1.12 t 0.5
+6 V12-21: top +2.00 bot +1.43 all +1.32 t 1.9  D22-26: top +1.33 bot +1.16 all +1.12 t 0.5
+12 V12-21: top +2.04 bot +1.17 all +1.31 t 2.3  D22-26: top +1.45 bot +1.04 all +1.12 t 0.7
+== US large-cap momentum (31) top 8 vs all
+3 V12-21: top +2.77 bot +1.99 all +2.10 t 2.3  D22-26: top +1.63 bot +1.29 all +1.52 t 0.2
+6 V12-21: top +2.74 bot +2.10 all +2.09 t 2.2  D22-26: top +2.25 bot +1.57 all +1.52 t 1.2
+12 V12-21: top +2.85 bot +2.10 all +2.10 t 2.5  D22-26: top +2.30 bot +1.31 all +1.52 t 1.2
+== gap-up news: next-20-day return vs SPY after the gap day close V12-21: +1.74% (t 3.1) n297 win 55%  D22-26: +0.81% (t 1.0) n169 win 50%
+== gap-down news: next-20-day return vs SPY after the gap day close V12-21: +0.41% (t 0.9) n297 win 44%  D22-26: -0.84% (t -1.1) n154 win 45%
+== BTC-QQQ 90d corr by year: 2014:0.02 2015:0.01 2016:-0.01 2017:0.00 2018:0.11 2019:-0.02 2020:0.43 2021:0.30 2022:0.58 2023:0.20 2024:0.34 2025:0.43 2026:0.40
+== BTC fwd30 by own trend x QQQ trend: V12-21: btc↑qqq↑ +15.7% btc↑qqq↓ +12.5% btc↓qqq↑ +9.5% btc↓qqq↓ +4.4%  D22-26: btc↑qqq↑ +2.5% btc↑qqq↓ +0.4% btc↓qqq↑ +2.1% btc↓qqq↓ -1.3%
+== XEG fwd21 when oil above its 100d avg: V12-21: +0.49 vs +0.41  D22-26: +1.79 vs +2.15
+== BoC cut (effective date) XIU fwd 63d: 2015-01-21:+6% 2015-07-15:-5% 2020-03-04:-5% 2020-03-16:+25% 2020-03-27:+20% 2024-06-06:+4% 2024-07-25:+9% 2024-09-05:+12% 2024-10-24:+5% 2024-12-12:-2% 2025-01-30:-3% 2025-03-13:+10% 2025-09-18:+6% 2025-10-30:+5%
+== BoC hike (effective date) XIU fwd 63d: 2017-07-12:+5% 2017-09-06:+8% 2018-01-17:-5% 2018-07-11:-6% 2018-10-24:+4% 2022-03-03:-1% 2022-04-14:-15% 2022-06-02:-8% 2022-07-14:+1% 2022-09-08:+4% 2022-10-27:+7% 2022-12-08:-2% 2023-01-26:+0% 2023-06-08:+1% 2023-07-13:-3% 2026-10-29:+2% 2026-12-10:+2%

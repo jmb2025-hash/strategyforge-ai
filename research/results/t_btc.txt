@@ -1,0 +1,44 @@
+== Day of week: mean daily return % (t)
+0 {'validate 2013-2021': '+0.797 (3.6)', 'discover 2022-2026': '+0.286 (1.4)'}
+1 {'validate 2013-2021': '+0.414 (2.0)', 'discover 2022-2026': '-0.008 (-0.0)'}
+2 {'validate 2013-2021': '+0.303 (1.3)', 'discover 2022-2026': '+0.279 (1.5)'}
+3 {'validate 2013-2021': '+0.193 (0.7)', 'discover 2022-2026': '-0.355 (-2.0)'}
+4 {'validate 2013-2021': '+0.400 (2.0)', 'discover 2022-2026': '-0.050 (-0.3)'}
+5 {'validate 2013-2021': '+0.201 (1.3)', 'discover 2022-2026': '-0.024 (-0.3)'}
+6 {'validate 2013-2021': '+0.166 (1.0)', 'discover 2022-2026': '+0.142 (1.1)'}
+== Month of year: mean monthly return %, share up
+1 {'validate 2013-2021': '-3.4 up 33% n9', 'discover 2022-2026': '+4.7 up 60% n5'}
+2 {'validate 2013-2021': '+14.6 up 78% n9', 'discover 2022-2026': '+4.7 up 60% n5'}
+3 {'validate 2013-2021': '+14.6 up 33% n9', 'discover 2022-2026': '+9.0 up 80% n5'}
+4 {'validate 2013-2021': '+18.9 up 67% n9', 'discover 2022-2026': '-0.7 up 60% n5'}
+5 {'validate 2013-2021': '+14.9 up 56% n9', 'discover 2022-2026': '-0.7 up 40% n5'}
+6 {'validate 2013-2021': '+2.4 up 56% n9', 'discover 2022-2026': '-10.1 up 40% n5'}
+7 {'validate 2013-2021': '+8.4 up 67% n9', 'discover 2022-2026': '+6.3 up 80% n5'}
+8 {'validate 2013-2021': '+5.9 up 44% n9', 'discover 2022-2026': '-3.1 up 20% n5'}
+9 {'validate 2013-2021': '-5.9 up 22% n9', 'discover 2022-2026': '+4.0 up 80% n5'}
+10 {'validate 2013-2021': '+24.0 up 78% n9', 'discover 2022-2026': '+6.7 up 60% n5'}
+11 {'validate 2013-2021': '+58.3 up 67% n9', 'discover 2022-2026': '-2.1 up 40% n5'}
+12 {'validate 2013-2021': '+5.7 up 44% n9', 'discover 2022-2026': '-3.3 up 20% n5'}
+== Halving cycle: return by year after halving
+2012-11-28 ['-', '-63%', '-5%', '+104%']
+2016-07-09 ['+286%', '+166%', '+89%', '-25%']
+2020-05-11 ['+562%', '-49%', '-7%', '+125%']
+2024-04-20 ['+31%', '-11%', '-', '-']
+== Trend regimes: forward 30d return by state
+50 {'validate 2013-2021': 'above +18.3% below +5.1%', 'discover 2022-2026': 'above +2.7% below +0.2%'}
+100 {'validate 2013-2021': 'above +15.5% below +8.7%', 'discover 2022-2026': 'above +2.4% below +0.5%'}
+150 {'validate 2013-2021': 'above +14.7% below +9.7%', 'discover 2022-2026': 'above +2.8% below +0.0%'}
+200 {'validate 2013-2021': 'above +14.8% below +9.7%', 'discover 2022-2026': 'above +2.9% below -0.1%'}
+== Big down days (-8% or worse): forward 5/20d return
+-0.08 5 {'validate 2013-2021': '+4.3% n98 vs all +1.8%', 'discover 2022-2026': '-0.2% n13 vs all +0.2%'}
+-0.08 20 {'validate 2013-2021': '+8.5% n98 vs all +7.9%', 'discover 2022-2026': '+0.5% n13 vs all +0.9%'}
+-0.12 5 {'validate 2013-2021': '+8.7% n33 vs all +1.8%', 'discover 2022-2026': '+2.4% n4 vs all +0.2%'}
+-0.12 20 {'validate 2013-2021': '+15.8% n33 vs all +7.9%', 'discover 2022-2026': '+1.5% n4 vs all +0.9%'}
+== Time-series momentum: forward 30d return when past N-day return > 0
+30 {'validate 2013-2021': 'up +18.6% down +4.7%', 'discover 2022-2026': 'up +2.8% down -0.1%'}
+60 {'validate 2013-2021': 'up +17.3% down +6.1%', 'discover 2022-2026': 'up +1.8% down +1.1%'}
+90 {'validate 2013-2021': 'up +14.0% down +10.8%', 'discover 2022-2026': 'up +1.9% down +1.0%'}
+180 {'validate 2013-2021': 'up +14.1% down +10.4%', 'discover 2022-2026': 'up +3.1% down -0.8%'}
+365 {'validate 2013-2021': 'up +7.1% down +25.7%', 'discover 2022-2026': 'up +4.5% down -1.8%'}
+== Weekend vs weekday volatility (abs return %)
+{'validate 2013-2021': 'wkend 2.27 wkday 3.08', 'discover 2022-2026': 'wkend 1.17 wkday 2.10'}
