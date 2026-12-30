@@ -5,7 +5,7 @@ name: app-screenshots
 on:
   push:
     branches: ["claude/vibrant-johnson-i4sc6m"]
-    paths: [".github/workflows/app-screenshots.yml", "scripts/app_screenshots.py", "patches/**"]
+    paths: [".github/workflows/app-screenshots.yml", "scripts/app_screenshots.py"]
   workflow_dispatch:
 
 permissions:

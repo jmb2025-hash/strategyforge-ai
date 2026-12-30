@@ -1,0 +1,47 @@
+name: app-tests
+
+# Applies the proposed fixes in patches/*.patch to the delivery branch, then runs the app's own
+# format check and tests and builds a debug APK with the fixes. No emulator.
+on:
+  push:
+    branches: ["claude/vibrant-johnson-i4sc6m"]
+    paths: [".github/workflows/app-tests.yml", "patches/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-tests
+  cancel-in-progress: true
+
+env:
+  APP_REF: claude/strategyforge-v1-delivery-vgf1ah
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tools }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ env.APP_REF }}", path: app }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply proposed fixes (patches/*.patch) to the app
+        run: |
+          shopt -s nullglob
+          echo "app at $(git -C app rev-parse --short HEAD)"
+          for p in tools/patches/*.patch; do echo "applying $p"; git -C app apply --verbose "$GITHUB_WORKSPACE/$p"; done
+      - name: Format check, engine, core and app unit tests, debug APK
+        working-directory: app/android
+        run: ./gradlew --no-daemon --continue spotlessCheck :engine:test :core:test :app:testDebugUnitTest :app:assembleDebug
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/android/*/build/reports/tests/
+          if-no-files-found: ignore
