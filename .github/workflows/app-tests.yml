@@ -35,9 +35,6 @@ jobs:
           shopt -s nullglob
           echo "app at $(git -C app rev-parse --short HEAD)"
           for p in tools/patches/*.patch; do echo "applying $p"; git -C app apply --verbose "$GITHUB_WORKSPACE/$p"; done
-      - name: Format check, engine, core and app unit tests, debug APK
-        working-directory: app/android
-        run: ./gradlew --no-daemon --continue spotlessCheck :engine:test :core:test :app:testDebugUnitTest :app:assembleDebug
       - name: Replay the research plans in the app's engine on real daily history
         if: always()
         working-directory: app/android
@@ -52,6 +49,10 @@ jobs:
           name: sweep
           path: ${{ runner.temp }}/sweep.txt
           if-no-files-found: ignore
+      - name: Format check, engine, core and app unit tests, debug APK
+        if: always()
+        working-directory: app/android
+        run: ./gradlew --no-daemon --continue spotlessCheck :engine:test :core:test :app:testDebugUnitTest :app:assembleDebug
       - name: Test reports
         if: always()
         uses: actions/upload-artifact@v4
