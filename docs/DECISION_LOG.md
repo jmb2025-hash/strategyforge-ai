@@ -1337,3 +1337,9 @@ When a conflict is unresolved, the safest reversible option is selected.
   - **Messages.** `Repository.message` shows the sentence of an `IllegalStateException` (the app's own `error("...")` calls, such as why a backup could not be copied to Downloads) instead of "Unexpected error", and says when the phone ran out of memory.
 - **Tests:** `BackupStreamingTest`: a new backup parses with kotlinx and its checksum is the old one; 60,000 extra rows back up, verify and restore; a backup written the old way (checksum first) verifies and restores; a changed backup fails verification and restoring it changes nothing; a truncated, non-JSON or non-gzip file is reported as invalid and leaves no temporary file.
 - **Version:** 1.25.2 (versionCode 45).
+
+## D-083 Legacy backend: Tomcat, httpclient5 and Guava upgraded for new CVEs
+
+- **Date:** 2026-12-30
+- **Context:** The 1.25.2 phone release was held back by the security scan. The phone app's SBOM has no findings; every finding is in the legacy `backend/` server: Tomcat 10.1.60 (CVE-2026-118028), httpclient5 5.5.2 (CVE-2026-71290), Guava 33.4.0 (CVE-2026-102554), and Spring findings fixed only in Spring Framework 7 / Spring Boot 4 (CVE-2026-47884 and CVE-2026-47890, whose D-068/D-076 acceptances expired on 2026-11-05, plus CVE-2026-47889, CVE-2026-59282, CVE-2026-59313, CVE-2026-59414).
+- **Decision:** Tomcat goes to 10.1.62, httpclient5 to 5.6.4 and Guava to 33.7.2, the fixed releases. The Spring findings remain open and still block the release gate: the owner decides whether to upgrade `backend/` to Spring Boot 4, retire it, or accept them again.
