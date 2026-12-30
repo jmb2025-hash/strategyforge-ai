@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "name": "Bitcoin momentum trend",
+    "assetClass": "CRYPTO",
+    "timeframe": "1d",
+    "createdBy": "IMPORTED",
+    "direction": "LONG_ONLY",
+    "description": "Hold BTC while two things are true: the daily close is above its 100-day average and higher than 30 days ago. Sell when either fails and wait in cash. Chosen on 2014-2021 history and tested unseen on 2022-2026, when it made money while simply holding lost; it is in cash through most of every bear market."
+  },
+  "universe": {
+    "symbols": [
+      "BTC-USD"
+    ]
+  },
+  "dataRequirements": {
+    "minimumHistoryBars": 130,
+    "maximumQuoteAgeSeconds": 3600,
+    "indicators": [
+      {
+        "id": "TREND",
+        "type": "SMA",
+        "period": 100
+      },
+      {
+        "id": "MOM",
+        "type": "ROC",
+        "period": 30
+      }
+    ]
+  },
+  "entryRules": {
+    "operator": "ALL",
+    "conditions": [
+      {
+        "left": "CLOSE",
+        "comparison": "GT",
+        "right": "TREND"
+      },
+      {
+        "left": "MOM",
+        "comparison": "GT",
+        "right": 0
+      }
+    ]
+  },
+  "exitRules": {
+    "stopLossPercent": 30,
+    "takeProfitPercent": 1000,
+    "maximumHoldingBars": 1000,
+    "conditions": {
+      "operator": "ANY",
+      "conditions": [
+        {
+          "left": "CLOSE",
+          "comparison": "LT",
+          "right": "TREND"
+        },
+        {
+          "left": "MOM",
+          "comparison": "LT",
+          "right": 0
+        }
+      ]
+    }
+  },
+  "positionSizing": {
+    "method": "PERCENT_OF_EQUITY",
+    "value": 95
+  },
+  "orderInstructions": {
+    "orderType": "MARKET",
+    "timeInForce": "GTC"
+  },
+  "riskLimits": {
+    "maximumOpenPositions": 1,
+    "maximumDailyTrades": 5,
+    "maximumDailyLossPercent": 10,
+    "maximumDrawdownPercent": 60,
+    "maximumPositionPercent": 100,
+    "allowShort": false
+  },
+  "inactivityConditions": [
+    "STALE_MARKET_DATA",
+    "MISSING_HISTORY",
+    "PROVIDER_UNAVAILABLE"
+  ]
+}

@@ -5,7 +5,7 @@ name: app-tests
 on:
   push:
     branches: ["claude/vibrant-johnson-i4sc6m"]
-    paths: [".github/workflows/app-tests.yml", "patches/**"]
+    paths: [".github/workflows/app-tests.yml", "patches/**", "research/**"]
   workflow_dispatch:
 
 permissions:
@@ -38,6 +38,20 @@ jobs:
       - name: Format check, engine, core and app unit tests, debug APK
         working-directory: app/android
         run: ./gradlew --no-daemon --continue spotlessCheck :engine:test :core:test :app:testDebugUnitTest :app:assembleDebug
+      - name: Replay the research plans in the app's engine on real daily history
+        if: always()
+        working-directory: app/android
+        run: |
+          mkdir -p "$RUNNER_TEMP/bars" && tar xzf "$GITHUB_WORKSPACE/tools/research/data/daily-2011-2026.tgz" -C "$RUNNER_TEMP/bars"
+          SF_SWEEP_DIR="$GITHUB_WORKSPACE/tools/research/plans" SF_STOCK_DIR="$RUNNER_TEMP/bars" SF_FIRST_YEAR=2012 SF_SPLIT_YEAR=2022 SF_LAST_YEAR=2026 \
+            ./gradlew --no-daemon :engine:test --tests '*RealDataResearchTest.sweep*' -i 2>&1 | grep -E "^SWEEP|FAILED|BUILD" | tee "$RUNNER_TEMP/sweep.txt"
+      - name: Sweep results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweep
+          path: ${{ runner.temp }}/sweep.txt
+          if-no-files-found: ignore
       - name: Test reports
         if: always()
         uses: actions/upload-artifact@v4

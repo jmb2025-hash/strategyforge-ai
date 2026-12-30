@@ -1,0 +1,723 @@
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/backtest/BacktestEngine.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/backtest/BacktestEngine.kt
+index 619cbfd..4a5c7eb 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/backtest/BacktestEngine.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/backtest/BacktestEngine.kt
+@@ -235,11 +235,19 @@ private class Simulation(
+             equity += SeriesPoint(t, Decimals.money(eq))
+             if (positions.isNotEmpty()) exposureBars++
+             checkDailyLoss(eq)
+-            for (s in data) index.getValue(s.symbol)[t]?.let { decide(s, it, eq) }
++            for (s in ranked(t)) index.getValue(s.symbol)[t]?.let { decide(s, it, eq) }
+         }
+         return finish()
+     }
+ 
++    /** Symbols in the order they get free slots on this bar: by the strategy's rank, best first, then as listed (D-084). */
++    private fun ranked(t: Instant): List<SymbolSeries> {
++        val r = def.rank ?: return data
++        val score = data.associateWith { s -> index.getValue(s.symbol)[t]?.let { i -> evaluators.getValue(s.symbol).value(r.by, i) } }
++        val cmp = compareBy<BigDecimal> { it }.let { if (r.descending) it.reversed() else it }
++        return data.sortedWith(compareBy(nullsLast(cmp)) { score[it] })
++    }
++
+     private fun held(symbol: String) = positions.values.filter { it.symbol == symbol }
+ 
+     private fun markToMarket(): BigDecimal =
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/research/ResearchPrompts.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/research/ResearchPrompts.kt
+index 942aa06..35027f1 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/research/ResearchPrompts.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/research/ResearchPrompts.kt
+@@ -87,13 +87,19 @@ object ResearchPrompts {
+         - RELATIVE_VOLUME (period N) is this bar's volume divided by the average of the previous N bars: confirmation is
+           {"left": "RVOL.value", "comparison": "GT", "right": 1.5}.
+         - SMA or EMA with "source": "VOLUME" average the volume.
++        - ROC (period N) is the % change of the close over the previous N bars (momentum): 30-day momentum is
++          {"left": "MOM.value", "comparison": "GT", "right": 0}.
++        - CALENDAR (no parameters) has components month (1-12), dayOfWeek (1 = Monday) and dayOfMonth; skip September with
++          {"left": "CAL.month", "comparison": "LT", "right": 9} in an ANY group with {"left": "CAL.month", "comparison": "GT", "right": 9}.
++        - For a strategy over many symbols with few position slots, universe.rankBy (an indicator such as "MOM.value") and
++          rankOrder DESC or ASC choose which symbols are bought first when more signal than there are free slots.
+         - Set dataRequirements.minimumHistoryBars to at least the longest lookback used (swing points need about 6 x period bars);
+           the app raises it automatically when calendar or higher-timeframe indicators need more.
+         Calendar levels, VWAP, Fibonacci and volume profile (all use only completed data):
+         - PERIOD_LEVELS with "anchor" DAY, WEEK or MONTH has components open, high, low (the current period so far) and
+           prevOpen, prevHigh, prevLow, prevClose, prevEq (the previous complete period; EQ is its midpoint). Weekly range
+           extremes: {"left": "LOW", "comparison": "LT", "right": "WEEK.prevLow"}.
+-        - Any of SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI
++        - Any of SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI, ROC
+           and the candlestick patterns accepts "timeframe": "1d", "1w" or "1M" to be computed on daily, weekly or monthly bars,
+           for example a weekly swing low {"id": "WSWING", "type": "SWING_LOW", "period": 3, "timeframe": "1w"}.
+         - VWAP with "anchor" DAY, WEEK or MONTH is the session VWAP since that period began.
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/signals/EvaluationService.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/signals/EvaluationService.kt
+index a9b8581..ec2ac26 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/signals/EvaluationService.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/signals/EvaluationService.kt
+@@ -99,6 +99,8 @@ data class SignalDraft(
+     val setupId: String? = null,
+     /** Chart-level stop and targets fixed at an entry signal (D-047). */
+     val exitPlan: ExitPlan? = null,
++    /** The strategy's rank value for this symbol at an entry signal (D-084). */
++    val rank: BigDecimal? = null,
+ )
+ 
+ /**
+@@ -229,11 +231,29 @@ class EvaluationService(
+             return EvaluationSummary(s.id, bucket, "BLOCKED", 0, details.joinToString("; "))
+         }
+         var created = 0
+-        drafts.forEach { d -> if (emit(a, def, evaluationId, bucket, d, now)) created++ }
++        ranked(a, def, drafts).forEach { d -> if (emit(a, def, evaluationId, bucket, d, now)) created++ }
+         finishEvaluation(evaluationId, "COMPLETED", mapOf("signals" to created, "symbols" to def.symbols.size))
+         return EvaluationSummary(s.id, bucket, "COMPLETED", created, "$created signal(s)")
+     }
+ 
++    /**
++     * With a rank (D-084), exits go first and entries only fill the strategy's free position slots, best
++     * rank first; the rest are not recommended this bar. Without one, drafts keep the universe order.
++     */
++    private fun ranked(
++        a: Activation,
++        def: StrategyDefinition,
++        drafts: List<SignalDraft>,
++    ): List<SignalDraft> {
++        val r = def.rank ?: return drafts
++        val (entries, exits) = drafts.partition { it.action.startsWith("ENTER") }
++        val setups = def.setupsOrSelf()
++        val held = planHoldings(a, setups.first().id, setups.map { it.id }.toSet()).map { it.instrumentId }.toSet().size
++        val free = (def.risk.maximumOpenPositions - held).coerceAtLeast(0)
++        val cmp = compareBy<BigDecimal> { it }.let { if (r.descending) it.reversed() else it }
++        return exits + entries.sortedWith(compareBy(nullsLast(cmp)) { it.rank }).take(free)
++    }
++
+     private fun claim(
+         a: Activation,
+         bucket: Instant,
+@@ -423,7 +443,8 @@ class EvaluationService(
+                     " Stop ${st.setScale(2, RoundingMode.HALF_EVEN).toPlainString()}" +
+                         exitPlan.targets.joinToString("") { tg -> ", target ${tg.price.setScale(2, RoundingMode.HALF_EVEN).toPlainString()}" } + "."
+                 } ?: ""
+-            return SignalDraft(i, if (short) "ENTER_SHORT" else "ENTER_LONG", side, qty, if (limit != null) OrderType.LIMIT else OrderType.MARKET, limit, last, triggered, rationale + planNote, setup.id, exitPlan)
++            val rank = def.rank?.let { ev.value(it.by, idx) }
++            return SignalDraft(i, if (short) "ENTER_SHORT" else "ENTER_LONG", side, qty, if (limit != null) OrderType.LIMIT else OrderType.MARKET, limit, last, triggered, rationale + planNote, setup.id, exitPlan, rank)
+         }
+         return null
+     }
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/Indicators.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/Indicators.kt
+index 51b929c..da5b7df 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/Indicators.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/Indicators.kt
+@@ -239,6 +239,28 @@ object Indicators {
+             }
+         }
+ 
++    /** Percent change of [x] over the [period] bars before each bar: 100 x (x[i] / x[i - period] - 1) (D-084). */
++    fun roc(
++        x: List<BigDecimal>,
++        period: Int,
++    ): List<BigDecimal?> =
++        x.indices.map { i ->
++            if (i < period || x[i - period].signum() == 0) null else x[i].divide(x[i - period], MC).subtract(BigDecimal.ONE).multiply(BigDecimal(100))
++        }
++
++    /** Each bar's month, weekday (1 = Monday) and day of the month, on the strategy's calendar (D-084). */
++    fun calendar(
++        bars: List<CandleData>,
++        ctx: SeriesContext,
++    ): Map<String, List<BigDecimal?>> {
++        val days = bars.map { it.openTime.atZone(ctx.zone).toLocalDate() }
++        return mapOf(
++            "month" to days.map { BigDecimal(it.monthValue) },
++            "dayOfWeek" to days.map { BigDecimal(it.dayOfWeek.value) },
++            "dayOfMonth" to days.map { BigDecimal(it.dayOfMonth) },
++        )
++    }
++
+     // ------------------------------------------------------------------ candlestick patterns (D-036)
+ 
+     private fun body(b: CandleData) = b.close.subtract(b.open).abs()
+@@ -365,6 +387,8 @@ object Indicators {
+                 IndicatorType.SWING_HIGH -> out["${s.id}.value"] = swingHigh(bars, s.period!!)
+                 IndicatorType.SWING_LOW -> out["${s.id}.value"] = swingLow(bars, s.period!!)
+                 IndicatorType.RELATIVE_VOLUME -> out["${s.id}.value"] = relativeVolume(bars, s.period!!)
++                IndicatorType.ROC -> out["${s.id}.value"] = roc(src, s.period!!)
++                IndicatorType.CALENDAR -> calendar(bars, ctx).forEach { (k, v) -> out["${s.id}.$k"] = v }
+                 IndicatorType.PERIOD_LEVELS -> periodLevels(bars, s.anchor!!, ctx).forEach { (k, v) -> out["${s.id}.$k"] = v }
+                 IndicatorType.VWAP -> out["${s.id}.value"] = vwap(bars, s.anchor!!, ctx)
+                 IndicatorType.ANCHORED_VWAP -> out["${s.id}.value"] = anchoredVwap(bars, s.period!!, s.anchorPoint ?: AnchorPoint.LOWEST_LOW)
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyExplainer.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyExplainer.kt
+index 68af463..d07b094 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyExplainer.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyExplainer.kt
+@@ -4,7 +4,13 @@ import java.math.BigDecimal
+ 
+ /** Plain-English explanation of a validated strategy (FR-046). Deterministic; no AI involved. */
+ object StrategyExplainer {
+-    fun explain(d: StrategyDefinition): String = if (d.isPlan) plan(d) else single(d)
++    fun explain(d: StrategyDefinition): String = (if (d.isPlan) plan(d) else single(d)) + rankText(d)
++
++    /** How free position slots are shared out when several symbols signal at once (D-084). */
++    private fun rankText(d: StrategyDefinition): String {
++        val r = d.rank ?: return ""
++        return " When more symbols signal an entry than there are free position slots (${d.risk.maximumOpenPositions} at most), those with the ${if (r.descending) "highest" else "lowest"} ${operand(r.by, d).removePrefix("the ")} are bought first."
++    }
+ 
+     private fun market(d: StrategyDefinition): String {
+         val universe = if (d.symbols.size <= 8) d.symbols.joinToString(", ") else "${d.symbols.take(8).joinToString(", ")} and ${d.symbols.size - 8} more"
+@@ -233,6 +239,13 @@ object StrategyExplainer {
+                         IndicatorType.SWING_HIGH -> "the latest swing high (resistance, ${spec.period} bars each side)"
+                         IndicatorType.SWING_LOW -> "the latest swing low (support, ${spec.period} bars each side)"
+                         IndicatorType.RELATIVE_VOLUME -> "volume relative to its ${spec.period}-bar average"
++                        IndicatorType.ROC -> "the ${spec.period}-bar % change (momentum)"
++                        IndicatorType.CALENDAR ->
++                            return when (o.component) {
++                                "month" -> "the month (1 = January ... 12 = December)"
++                                "dayOfWeek" -> "the weekday (1 = Monday ... 7 = Sunday)"
++                                else -> "the day of the month"
++                            }
+                         IndicatorType.BULLISH_ENGULFING -> "a bullish engulfing candle (1 = yes)"
+                         IndicatorType.BEARISH_ENGULFING -> "a bearish engulfing candle (1 = yes)"
+                         IndicatorType.HAMMER -> "a hammer candle (1 = yes)"
+@@ -246,7 +259,11 @@ object StrategyExplainer {
+                             "the VWAP anchored at the ${if (spec.anchorPoint == AnchorPoint.HIGHEST_HIGH) "highest high" else "lowest low"} of the previous ${spec.period} bars"
+                         IndicatorType.FIBONACCI -> return fib(spec, o.component)
+                         IndicatorType.VOLUME_PROFILE -> return profile(spec, o.component)
+-                        IndicatorType.LEVEL -> return "the level ${spec.ratio?.stripTrailingZeros()?.toPlainString()} of the way from ${spec.from?.let { operand(it, d) }} to ${spec.to?.let { operand(it, d) }}"
++                        IndicatorType.LEVEL -> {
++                            val from = spec.from
++                            if (from is Operand.Constant && from.value.signum() == 0) return "${spec.ratio?.stripTrailingZeros()?.toPlainString()} x ${spec.to?.let { operand(it, d) }}"
++                            return "the level ${spec.ratio?.stripTrailingZeros()?.toPlainString()} of the way from ${spec.from?.let { operand(it, d) }} to ${spec.to?.let { operand(it, d) }}"
++                        }
+                         IndicatorType.ROUND_NUMBER ->
+                             return "the round number (multiple of ${spec.step?.stripTrailingZeros()?.toPlainString()}) ${if (o.component == "above") "above" else "at or below"} the close"
+                         IndicatorType.NAKED_POC ->
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyModel.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyModel.kt
+index 71d76fd..a86921b 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyModel.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyModel.kt
+@@ -45,6 +45,10 @@ enum class IndicatorType {
+     LEVEL,
+     ROUND_NUMBER,
+     NAKED_POC,
++
++    // Momentum and the calendar (D-084): percent change over N bars, and each bar's month and weekday.
++    ROC,
++    CALENDAR,
+     ;
+ 
+     /** Pattern detectors take no period. */
+@@ -58,7 +62,7 @@ enum class IndicatorType {
+ 
+         /** Types that can be computed on daily, weekly or monthly bars inside a faster strategy. */
+         val HIGHER_TIMEFRAME_CAPABLE =
+-            setOf(SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI) + PATTERNS
++            setOf(SMA, EMA, RSI, ATR, MACD, BOLLINGER_BANDS, HIGHEST, LOWEST, SWING_HIGH, SWING_LOW, RELATIVE_VOLUME, FIBONACCI, ROC) + PATTERNS
+     }
+ }
+ 
+@@ -167,7 +171,8 @@ data class IndicatorSpec(
+             IndicatorType.EMA -> period!! * 3
+             IndicatorType.RSI, IndicatorType.ATR -> period!! * 3 + 1
+             IndicatorType.MACD -> slowPeriod!! * 3 + signalPeriod!!
+-            IndicatorType.HIGHEST, IndicatorType.LOWEST, IndicatorType.RELATIVE_VOLUME -> period!! + 1
++            IndicatorType.HIGHEST, IndicatorType.LOWEST, IndicatorType.RELATIVE_VOLUME, IndicatorType.ROC -> period!! + 1
++            IndicatorType.CALENDAR -> 1
+             // A swing point needs [period] bars on each side; allow room to find one.
+             IndicatorType.SWING_HIGH, IndicatorType.SWING_LOW -> period!! * 6 + 1
+             IndicatorType.MORNING_STAR, IndicatorType.EVENING_STAR -> 3
+@@ -194,11 +199,15 @@ data class IndicatorSpec(
+             IndicatorType.FUNDING_RATE -> setOf("value", "annualized")
+             IndicatorType.CVD -> setOf("value", "delta")
+             IndicatorType.ROUND_NUMBER, IndicatorType.NAKED_POC -> setOf("above", "below")
++            IndicatorType.CALENDAR -> CALENDAR_COMPONENTS
+             else -> setOf("value")
+         }
+ 
+     companion object {
+         val PERIOD_COMPONENTS = setOf("open", "high", "low", "prevOpen", "prevHigh", "prevLow", "prevClose", "prevEq")
++
++        /** Month 1-12, weekday 1 (Monday) to 7 (Sunday) and day of the month, on the strategy's calendar (D-084). */
++        val CALENDAR_COMPONENTS = setOf("month", "dayOfWeek", "dayOfMonth")
+     }
+ }
+ 
+@@ -320,6 +329,15 @@ data class StrategyRiskLimits(
+     val maximumDailyLosingTrades: Int? = null,
+ )
+ 
++/**
++ * Entry priority across symbols (D-084): when more symbols signal an entry on one bar than there are
++ * free position slots, those with the highest [by] value (lowest when not [descending]) are taken first.
++ */
++data class EntryRank(
++    val by: Operand,
++    val descending: Boolean = true,
++)
++
+ /** Parsed, validated strategy definition used by backtests and live evaluation. */
+ data class StrategyDefinition(
+     val name: String,
+@@ -344,6 +362,8 @@ data class StrategyDefinition(
+     val setups: List<Setup> = emptyList(),
+     /** Plan-wide context and policies (D-045). */
+     val plan: PlanRules = PlanRules.DEFAULT,
++    /** Which symbols get the free position slots first when several signal an entry on the same bar (D-084). */
++    val rank: EntryRank? = null,
+ ) {
+     val isPlan: Boolean get() = setups.isNotEmpty()
+ 
+@@ -490,6 +510,7 @@ data class StrategyDefinition(
+                     ),
+                 inactivityConditions = doc["inactivityConditions"].map { it.asText() }.toSet(),
+                 shortEntry = doc["shortEntryRules"]?.let { group(it) },
++                rank = doc["universe"]["rankBy"]?.let { EntryRank(operand(it), doc["universe"]["rankOrder"]?.asText() != "ASC") },
+             ).let { d ->
+                 // The history requirement is never below what the indicators need (D-042).
+                 val offsets = maxOf(maxOffset(d.entry), maxOffset(d.shortEntry), maxOffset(d.exit.conditions), maxOffset(d.exit.shortConditions))
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyValidator.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyValidator.kt
+index b202f4d..8917428 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyValidator.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/strategy/StrategyValidator.kt
+@@ -252,7 +252,7 @@ class StrategyValidator(
+                     "positionSizing" to Shape.SIZING,
+                 ),
+             Shape.METADATA to listOf("name", "description", "assetClass", "timeframe", "createdBy", "direction", "tags").associateWith { Shape.LEAF },
+-            Shape.UNIVERSE to mapOf("symbols" to Shape.LEAF),
++            Shape.UNIVERSE to listOf("symbols", "rankBy", "rankOrder").associateWith { Shape.LEAF },
+             Shape.DATA to mapOf("minimumHistoryBars" to Shape.LEAF, "maximumQuoteAgeSeconds" to Shape.LEAF, "indicators" to Shape.INDICATOR),
+             Shape.INDICATOR to
+                 listOf("id", "type", "period", "fastPeriod", "slowPeriod", "signalPeriod", "standardDeviations", "source", "timeframe", "anchor", "anchorPoint", "from", "to", "ratio", "step")
+@@ -331,6 +331,28 @@ class StrategyValidator(
+         val maxOffset = ruleChecks(doc, specs, issues)
+         settingsRules(doc, specs, maxOffset, issues)
+         universeRules(doc, issues)
++        rankRules(doc, specs, issues)
++    }
++
++    /** universe.rankBy names a declared indicator (and component) or a price field (D-084). */
++    private fun rankRules(
++        doc: JsonNode,
++        specs: Map<String, IndicatorSpec>,
++        issues: MutableList<ValidationIssue>,
++    ) {
++        val u = doc["universe"] ?: return
++        val r = u["rankBy"]?.asText()
++        if (r == null) {
++            if (u["rankOrder"] != null) addError(issues, "CONTRADICTORY_PARAMETERS", "$.universe.rankOrder", "rankOrder needs rankBy")
++            return
++        }
++        if (PriceField.entries.any { it.name == r }) return
++        val spec = specs[r.substringBefore('.')]
++        val comp = if (r.contains('.')) r.substringAfter('.') else "value"
++        when {
++            spec == null -> addError(issues, "UNKNOWN_REFERENCE", "$.universe.rankBy", "'$r' is not a declared indicator or price field")
++            comp !in spec.components() -> addError(issues, "UNKNOWN_COMPONENT", "$.universe.rankBy", "${spec.type} has no component '$comp'")
++        }
+     }
+ 
+     private fun addError(
+@@ -449,7 +471,7 @@ class StrategyValidator(
+                     // Candlestick patterns are fixed shapes (D-036).
+                     in IndicatorType.PATTERNS -> emptySet()
+                     IndicatorType.PERIOD_LEVELS, IndicatorType.VWAP -> setOf("anchor")
+-                    IndicatorType.FUNDING_RATE -> emptySet()
++                    IndicatorType.FUNDING_RATE, IndicatorType.CALENDAR -> emptySet()
+                     IndicatorType.LEVEL -> setOf("from", "to", "ratio")
+                     IndicatorType.ROUND_NUMBER -> setOf("step")
+                     IndicatorType.NAKED_POC -> setOf("anchor", "period")
+diff --git a/android/engine/src/main/resources/strategy/strategy-schema-1.0.json b/android/engine/src/main/resources/strategy/strategy-schema-1.0.json
+index 56ae135..c99d26b 100644
+--- a/android/engine/src/main/resources/strategy/strategy-schema-1.0.json
++++ b/android/engine/src/main/resources/strategy/strategy-schema-1.0.json
+@@ -106,6 +106,15 @@
+             "type": "string",
+             "pattern": "^[A-Z][A-Z0-9.]{0,9}(-USD)?$"
+           }
++        },
++        "rankBy": {
++          "type": "string",
++          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}(\\.[A-Za-z]+)?$",
++          "description": "Indicator (ID or ID.component) or price field: when more symbols signal an entry than there are free slots, the highest value is taken first (D-084)"
++        },
++        "rankOrder": {
++          "type": "string",
++          "enum": ["DESC", "ASC"]
+         }
+       }
+     },
+@@ -210,7 +219,7 @@
+           "properties": {
+             "at": {
+               "type": "string",
+-              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+             },
+             "bufferPercent": {
+               "type": "number",
+@@ -228,7 +237,7 @@
+           "properties": {
+             "at": {
+               "type": "string",
+-              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++              "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+             },
+             "bufferPercent": {
+               "type": "number",
+@@ -250,7 +259,7 @@
+             "properties": {
+               "at": {
+                 "type": "string",
+-                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+               },
+               "rMultiple": {
+                 "type": "number",
+@@ -278,7 +287,7 @@
+             "properties": {
+               "at": {
+                 "type": "string",
+-                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++                "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+               },
+               "rMultiple": {
+                 "type": "number",
+@@ -495,7 +504,9 @@
+             "CVD",
+             "LEVEL",
+             "ROUND_NUMBER",
+-            "NAKED_POC"
++            "NAKED_POC",
++            "ROC",
++            "CALENDAR"
+           ]
+         },
+         "period": {
+@@ -559,12 +570,19 @@
+           ]
+         },
+         "from": {
+-          "type": "string",
+-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++          "oneOf": [
++            {
++              "type": "string",
++              "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
++            },
++            {
++              "type": "number"
++            }
++          ]
+         },
+         "to": {
+           "type": "string",
+-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+         },
+         "ratio": {
+           "type": "number",
+@@ -582,7 +600,7 @@
+       "oneOf": [
+         {
+           "type": "string",
+-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+         },
+         {
+           "type": "number",
+diff --git a/android/engine/src/main/resources/strategy/trading-plan-schema-2.0.json b/android/engine/src/main/resources/strategy/trading-plan-schema-2.0.json
+index 21ea17e..682e8bd 100644
+--- a/android/engine/src/main/resources/strategy/trading-plan-schema-2.0.json
++++ b/android/engine/src/main/resources/strategy/trading-plan-schema-2.0.json
+@@ -97,6 +97,15 @@
+             "type": "string",
+             "pattern": "^[A-Z][A-Z0-9.]{0,9}(-USD)?$"
+           }
++        },
++        "rankBy": {
++          "type": "string",
++          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}(\\.[A-Za-z]+)?$",
++          "description": "Indicator (ID or ID.component) or price field: when more symbols signal an entry than there are free slots, the highest value is taken first (D-084)"
++        },
++        "rankOrder": {
++          "type": "string",
++          "enum": ["DESC", "ASC"]
+         }
+       }
+     },
+@@ -289,7 +298,7 @@
+                 "properties": {
+                   "at": {
+                     "type": "string",
+-                    "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++                    "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+                   },
+                   "bufferPercent": {
+                     "type": "number",
+@@ -307,7 +316,7 @@
+                 "properties": {
+                   "at": {
+                     "type": "string",
+-                    "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++                    "pattern": "^SIGNAL_WICK$|^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+                   },
+                   "bufferPercent": {
+                     "type": "number",
+@@ -329,7 +338,7 @@
+                   "properties": {
+                     "at": {
+                       "type": "string",
+-                      "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++                      "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+                     },
+                     "rMultiple": {
+                       "type": "number",
+@@ -357,7 +366,7 @@
+                   "properties": {
+                     "at": {
+                       "type": "string",
+-                      "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++                      "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+                     },
+                     "rMultiple": {
+                       "type": "number",
+@@ -586,7 +595,9 @@
+             "CVD",
+             "LEVEL",
+             "ROUND_NUMBER",
+-            "NAKED_POC"
++            "NAKED_POC",
++            "ROC",
++            "CALENDAR"
+           ]
+         },
+         "period": {
+@@ -650,12 +661,19 @@
+           ]
+         },
+         "from": {
+-          "type": "string",
+-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++          "oneOf": [
++            {
++              "type": "string",
++              "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
++            },
++            {
++              "type": "number"
++            }
++          ]
+         },
+         "to": {
+           "type": "string",
+-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+         },
+         "ratio": {
+           "type": "number",
+@@ -673,7 +691,7 @@
+       "oneOf": [
+         {
+           "type": "string",
+-          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta))?$"
++          "pattern": "^([A-Z][A-Z0-9_]{0,31})(\\.(value|signal|histogram|upper|middle|lower|open|high|low|prevOpen|prevHigh|prevLow|prevClose|prevEq|f236|f382|f500|f618|f660|f786|trend|poc|vah|val|above|below|change|annualized|delta|month|dayOfWeek|dayOfMonth))?$"
+         },
+         {
+           "type": "number",
+diff --git a/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt b/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt
+index 67d67a7..cf258f0 100644
+--- a/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt
++++ b/android/engine/src/test/kotlin/app/strategyforge/engine/research/RealDataResearchTest.kt
+@@ -227,9 +227,10 @@ class RealDataResearchTest {
+         }
+ 
+     /**
+-     * Stock research sweep: every plan JSON in SF_SWEEP_DIR runs on the daily bars of its universe
+-     * from SF_STOCK_DIR, with the app's default stock costs, over the selection years (1998-2012),
+-     * the unseen years (2013 on) and every calendar year. Starting capital SF_START (default 10,000).
++     * Research sweep: every plan JSON in SF_SWEEP_DIR runs on the daily bars of its universe from
++     * SF_STOCK_DIR (stocks and, for crypto plans, coins such as BTC-USD.csv), with the app's default
++     * costs, over the selection years (1998-2012), the unseen years (2013 on) and every calendar year.
++     * Starting capital SF_START (default 10,000).
+      */
+     @Test
+     fun `sweep stock plans over daily history`() {
+@@ -254,14 +255,23 @@ class RealDataResearchTest {
+         dir!!.listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }.forEach { f ->
+             val doc = JacksonCanonical.mapper.readTree(f) as com.fasterxml.jackson.databind.node.ObjectNode
+             // The test engine only has replay data for a few symbols: validate the rules with SPY, run on the real universe.
+-            val probe = doc.deepCopy().also { (it.path("universe") as com.fasterxml.jackson.databind.node.ObjectNode).putArray("symbols").add("SPY") }
++            val crypto = doc.path("metadata").path("assetClass").asText() == "CRYPTO"
++            val probe = doc.deepCopy().also { (it.path("universe") as com.fasterxml.jackson.databind.node.ObjectNode).putArray("symbols").add(if (crypto) "BTC-USD" else "SPY") }
+             val v = validator.validateDocument(probe)
+             if (v.document == null || v.errors.isNotEmpty()) {
+                 println("SWEEP ${f.nameWithoutExtension} INVALID ${v.errors.map { it.code + ": " + it.message }}")
+                 return@forEach
+             }
+             val def = StrategyDefinition.from(v.document!!.deepCopy().also { it.set<com.fasterxml.jackson.databind.JsonNode>("universe", doc.path("universe")) })
+-            val series = def.symbols.map { sym -> SymbolSeries(sym, AssetClass.US_EQUITY, cache.getOrPut(sym) { stockBars(stocks!!, sym) }, BigDecimal("0.01"), BigDecimal.ONE, BigDecimal.ONE) }
++            val series =
++                def.symbols.map { sym ->
++                    val bars = cache.getOrPut(sym) { stockBars(stocks!!, sym) }
++                    if (crypto) {
++                        SymbolSeries(sym, AssetClass.CRYPTO, bars, BigDecimal("0.01"), BigDecimal("0.00000001"), BigDecimal("0.00000001"))
++                    } else {
++                        SymbolSeries(sym, AssetClass.US_EQUITY, bars, BigDecimal("0.01"), BigDecimal.ONE, BigDecimal.ONE)
++                    }
++                }
+             periods.forEach { (name, w) ->
+                 val params = BacktestParams(Instant.parse(w.first), Instant.parse(w.second), start, CostModel())
+                 val out = BacktestEngine(def, params).run(series)
+diff --git a/android/engine/src/test/kotlin/app/strategyforge/engine/strategy/MomentumCalendarRankTest.kt b/android/engine/src/test/kotlin/app/strategyforge/engine/strategy/MomentumCalendarRankTest.kt
+new file mode 100644
+index 0000000..730334a
+--- /dev/null
++++ b/android/engine/src/test/kotlin/app/strategyforge/engine/strategy/MomentumCalendarRankTest.kt
+@@ -0,0 +1,149 @@
++package app.strategyforge.engine.strategy
++
++import app.strategyforge.engine.backtest.BacktestEngine
++import app.strategyforge.engine.backtest.BacktestParams
++import app.strategyforge.engine.backtest.SymbolSeries
++import app.strategyforge.engine.common.JacksonCanonical
++import app.strategyforge.engine.market.AssetClass
++import app.strategyforge.engine.market.CandleData
++import app.strategyforge.engine.portfolio.CostModel
++import app.strategyforge.engine.support.TestEngine
++import com.fasterxml.jackson.databind.node.ObjectNode
++import org.assertj.core.api.Assertions.assertThat
++import org.junit.jupiter.api.Test
++import java.math.BigDecimal
++import java.time.Duration
++import java.time.Instant
++
++/** ROC, CALENDAR, numeric LEVEL starts and entry ranking across symbols (D-084). */
++class MomentumCalendarRankTest {
++    private val day0 = Instant.parse("2026-01-01T00:00:00Z")
++
++    private fun bars(closes: List<Double>): List<CandleData> =
++        closes.mapIndexed { i, c ->
++            val p = BigDecimal.valueOf(c)
++            CandleData(day0.plus(Duration.ofDays(i.toLong())), p, p, p, p, BigDecimal(1000))
++        }
++
++    private fun doc(
++        symbols: String = "\"BTC-USD\"",
++        indicators: String,
++        entry: String,
++        universeExtra: String = "",
++        maxOpen: Int = 1,
++        maxHold: Int = 1000,
++    ) = """
++        {"schemaVersion":"1.0","metadata":{"name":"x","assetClass":"CRYPTO","timeframe":"1d","createdBy":"IMPORTED"},
++         "universe":{"symbols":[$symbols]$universeExtra},
++         "dataRequirements":{"minimumHistoryBars":5,"maximumQuoteAgeSeconds":3600,"indicators":[$indicators]},
++         "entryRules":{"operator":"ALL","conditions":[$entry]},
++         "exitRules":{"stopLossPercent":50,"takeProfitPercent":500,"maximumHoldingBars":$maxHold},
++         "positionSizing":{"method":"PERCENT_OF_EQUITY","value":30},"orderInstructions":{"orderType":"MARKET","timeInForce":"GTC"},
++         "riskLimits":{"maximumOpenPositions":$maxOpen,"maximumDailyTrades":10,"maximumDailyLossPercent":50,"allowShort":false},
++         "inactivityConditions":[]}
++        """.trimIndent()
++
++    private val validator = TestEngine.create().validator
++
++    private fun validate(json: String) = validator.validateDocument(JacksonCanonical.mapper.readTree(json) as ObjectNode)
++
++    @Test
++    fun `ROC is the percent change over the previous N bars`() {
++        val r = Indicators.roc(bars(listOf(100.0, 110.0, 121.0, 60.5)).map { it.close }, 1)
++        assertThat(r[0]).isNull()
++        assertThat(r.drop(1).map { it!!.toDouble() }).containsExactly(10.0, 10.0, -50.0)
++        val two = Indicators.roc(bars(listOf(100.0, 110.0, 121.0)).map { it.close }, 2)
++        assertThat(two[2]!!.toDouble()).isEqualTo(
++            21.0,
++            org.assertj.core.data.Offset
++                .offset(1e-9),
++        )
++    }
++
++    @Test
++    fun `CALENDAR gives month, weekday and day of the month on the strategy's calendar`() {
++        // 2026-08-31 is a Monday; 21:00 New York time on that day is already September 1st in UTC.
++        val t = Instant.parse("2026-09-01T01:00:00Z")
++        val bar = listOf(CandleData(t, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE))
++        val ny =
++            Indicators.calendar(
++                bar,
++                SeriesContext.of(
++                    app.strategyforge.engine.market.Timeframe
++                        .of("1d"),
++                    AssetClass.US_EQUITY,
++                ),
++            )
++        assertThat(ny.mapValues { it.value.single()!!.toInt() }).isEqualTo(mapOf("month" to 8, "dayOfWeek" to 1, "dayOfMonth" to 31))
++        val utc =
++            Indicators.calendar(
++                bar,
++                SeriesContext.of(
++                    app.strategyforge.engine.market.Timeframe
++                        .of("1d"),
++                    AssetClass.CRYPTO,
++                ),
++            )
++        assertThat(utc.mapValues { it.value.single()!!.toInt() }).isEqualTo(mapOf("month" to 9, "dayOfWeek" to 2, "dayOfMonth" to 1))
++    }
++
++    @Test
++    fun `strategies using ROC, CALENDAR, a numeric LEVEL start and a rank validate and explain`() {
++        val json =
++            doc(
++                symbols = "\"BTC-USD\", \"ETH-USD\"",
++                indicators =
++                    """{"id":"MOM","type":"ROC","period":3},{"id":"CAL","type":"CALENDAR"},{"id":"AVG","type":"SMA","period":3},""" +
++                        """{"id":"UP","type":"LEVEL","from":0,"to":"AVG","ratio":1.01}""",
++                entry = """{"left":"MOM","comparison":"GT","right":0},{"left":"CAL.month","comparison":"LT","right":9},{"left":"CLOSE","comparison":"GT","right":"UP"}""",
++                universeExtra = ""","rankBy":"MOM.value","rankOrder":"DESC"""",
++                maxOpen = 1,
++            )
++        val v = validate(json)
++        assertThat(v.errors).`as`(v.errors.toString()).isEmpty()
++        val def = StrategyDefinition.from(v.document!!)
++        assertThat(def.rank).isEqualTo(EntryRank(Operand.IndicatorRef("MOM", "value"), true))
++        val text = StrategyExplainer.explain(def)
++        assertThat(text).contains("3-bar % change", "the month (1 = January", "1.01 x the 3-bar simple moving average", "highest 3-bar % change")
++    }
++
++    @Test
++    fun `a rank must name a declared indicator and rankOrder needs rankBy`() {
++        val base = """{"id":"MOM","type":"ROC","period":3}"""
++        val entry = """{"left":"MOM","comparison":"GT","right":0}"""
++        assertThat(validate(doc(indicators = base, entry = entry, universeExtra = ""","rankBy":"NOPE.value"""")).errors.map { it.code }).contains("UNKNOWN_REFERENCE")
++        assertThat(validate(doc(indicators = base, entry = entry, universeExtra = ""","rankBy":"MOM.upper"""")).errors.map { it.code }).contains("UNKNOWN_COMPONENT")
++        assertThat(validate(doc(indicators = base, entry = entry, universeExtra = ""","rankOrder":"ASC"""")).errors.map { it.code }).contains("CONTRADICTORY_PARAMETERS")
++        assertThat(validate(doc(indicators = """{"id":"CAL","type":"CALENDAR"}""", entry = """{"left":"CAL.week","comparison":"GT","right":0}""")).errors).isNotEmpty()
++    }
++
++    private fun rankedBacktest(order: String): List<String> {
++        val json =
++            doc(
++                symbols = "\"A-USD\", \"B-USD\", \"C-USD\"",
++                indicators = """{"id":"MOM","type":"ROC","period":3}""",
++                entry = """{"left":"MOM","comparison":"GT","right":0}""",
++                universeExtra = ""","rankBy":"MOM.value","rankOrder":"$order"""",
++                maxOpen = 1,
++                maxHold = 4,
++            )
++        val def = StrategyDefinition.from(JacksonCanonical.mapper.readTree(json))
++        // All three rise every day, at 1%, 3% and 2% a day: on the first bar they all signal at once.
++        val series =
++            listOf("A-USD" to 1.01, "B-USD" to 1.03, "C-USD" to 1.02).map { (s, g) ->
++                SymbolSeries(s, AssetClass.CRYPTO, bars((0 until 30).map { 100.0 * Math.pow(g, it.toDouble()) }), BigDecimal("0.01"), BigDecimal("0.00000001"), BigDecimal("0.00000001"))
++            }
++        val params = BacktestParams(day0, day0.plus(Duration.ofDays(29)), BigDecimal(10000), CostModel())
++        return BacktestEngine(def, params)
++            .run(series)
++            .trades
++            .map { it.symbol }
++            .distinct()
++    }
++
++    @Test
++    fun `with one free slot the backtest buys the best-ranked symbol`() {
++        assertThat(rankedBacktest("DESC")).containsExactly("B-USD")
++        assertThat(rankedBacktest("ASC")).containsExactly("A-USD")
++    }
++}

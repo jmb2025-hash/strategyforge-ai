@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "name": "Nasdaq 100 trend band",
+    "assetClass": "US_EQUITY",
+    "timeframe": "1d",
+    "createdBy": "IMPORTED",
+    "direction": "LONG_ONLY",
+    "description": "Holds QQQ while it is in an uptrend and steps aside in deep downtrends. Buys when the close rises 1% above the 200-day average and sells only when it falls 3% below it; the gap between the two lines avoids most false signals around the average. Gave up a little return in 2022-2026 but roughly halved the worst drop."
+  },
+  "universe": {
+    "symbols": [
+      "QQQ"
+    ]
+  },
+  "dataRequirements": {
+    "minimumHistoryBars": 210,
+    "maximumQuoteAgeSeconds": 3600,
+    "indicators": [
+      {
+        "id": "TREND",
+        "type": "SMA",
+        "period": 200
+      },
+      {
+        "id": "UP",
+        "type": "LEVEL",
+        "from": 0,
+        "to": "TREND",
+        "ratio": 1.01
+      },
+      {
+        "id": "DOWN",
+        "type": "LEVEL",
+        "from": 0,
+        "to": "TREND",
+        "ratio": 0.97
+      }
+    ]
+  },
+  "entryRules": {
+    "operator": "ALL",
+    "conditions": [
+      {
+        "left": "CLOSE",
+        "comparison": "GT",
+        "right": "UP"
+      }
+    ]
+  },
+  "exitRules": {
+    "stopLossPercent": 30,
+    "takeProfitPercent": 1000,
+    "maximumHoldingBars": 1000,
+    "conditions": {
+      "operator": "ANY",
+      "conditions": [
+        {
+          "left": "CLOSE",
+          "comparison": "LT",
+          "right": "DOWN"
+        }
+      ]
+    }
+  },
+  "positionSizing": {
+    "method": "PERCENT_OF_EQUITY",
+    "value": 95
+  },
+  "orderInstructions": {
+    "orderType": "MARKET",
+    "timeInForce": "GTC"
+  },
+  "riskLimits": {
+    "maximumOpenPositions": 1,
+    "maximumDailyTrades": 5,
+    "maximumDailyLossPercent": 10,
+    "maximumDrawdownPercent": 60,
+    "maximumPositionPercent": 100,
+    "allowShort": false
+  },
+  "inactivityConditions": [
+    "STALE_MARKET_DATA",
+    "MISSING_HISTORY",
+    "PROVIDER_UNAVAILABLE"
+  ]
+}

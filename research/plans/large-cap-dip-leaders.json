@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "name": "Large-cap dips in leaders",
+    "assetClass": "US_EQUITY",
+    "timeframe": "1d",
+    "createdBy": "IMPORTED",
+    "direction": "LONG_ONLY",
+    "description": "Buys short, sharp pullbacks in the market's leaders: a large US stock up more than 10% over the past year and above its 200-day average whose 2-day RSI falls below 10. Sells when the 2-day RSI recovers above 70 or after 10 trading days. Up to 5 positions; the strongest 12-month gainers get the slots first."
+  },
+  "universe": {
+    "symbols": [
+      "AAPL",
+      "ADBE",
+      "AMD",
+      "AMZN",
+      "AVGO",
+      "BAC",
+      "BRK.B",
+      "COST",
+      "CRM",
+      "CSCO",
+      "DIS",
+      "GOOGL",
+      "HD",
+      "INTC",
+      "JNJ",
+      "JPM",
+      "KO",
+      "LLY",
+      "MA",
+      "META",
+      "MSFT",
+      "NFLX",
+      "NVDA",
+      "ORCL",
+      "PEP",
+      "PG",
+      "TSLA",
+      "UNH",
+      "V",
+      "WMT",
+      "XOM"
+    ],
+    "rankBy": "MOM.value",
+    "rankOrder": "DESC"
+  },
+  "dataRequirements": {
+    "minimumHistoryBars": 260,
+    "maximumQuoteAgeSeconds": 3600,
+    "indicators": [
+      {
+        "id": "RSI2",
+        "type": "RSI",
+        "period": 2
+      },
+      {
+        "id": "MOM",
+        "type": "ROC",
+        "period": 252
+      },
+      {
+        "id": "TREND",
+        "type": "SMA",
+        "period": 200
+      }
+    ]
+  },
+  "entryRules": {
+    "operator": "ALL",
+    "conditions": [
+      {
+        "left": "RSI2",
+        "comparison": "LT",
+        "right": 10
+      },
+      {
+        "left": "MOM",
+        "comparison": "GT",
+        "right": 10
+      },
+      {
+        "left": "CLOSE",
+        "comparison": "GT",
+        "right": "TREND"
+      }
+    ]
+  },
+  "exitRules": {
+    "stopLossPercent": 20,
+    "takeProfitPercent": 100,
+    "maximumHoldingBars": 10,
+    "conditions": {
+      "operator": "ANY",
+      "conditions": [
+        {
+          "left": "RSI2",
+          "comparison": "GT",
+          "right": 70
+        }
+      ]
+    }
+  },
+  "positionSizing": {
+    "method": "PERCENT_OF_EQUITY",
+    "value": 19
+  },
+  "orderInstructions": {
+    "orderType": "MARKET",
+    "timeInForce": "GTC"
+  },
+  "riskLimits": {
+    "maximumOpenPositions": 5,
+    "maximumDailyTrades": 10,
+    "maximumDailyLossPercent": 10,
+    "maximumDrawdownPercent": 50,
+    "maximumPositionPercent": 25,
+    "allowShort": false
+  },
+  "inactivityConditions": [
+    "STALE_MARKET_DATA",
+    "MISSING_HISTORY",
+    "PROVIDER_UNAVAILABLE"
+  ]
+}

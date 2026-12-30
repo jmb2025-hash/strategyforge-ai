@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "name": "S&P 500 skip September",
+    "assetClass": "US_EQUITY",
+    "timeframe": "1d",
+    "createdBy": "IMPORTED",
+    "direction": "LONG_ONLY",
+    "description": "Holds SPY all year except September, historically the weakest month for US stocks (weakest in both 2012-2021 and 2022-2026). Sells after the first September close and buys back after the first October close. Low turnover: about 2 trades a year."
+  },
+  "universe": {
+    "symbols": [
+      "SPY"
+    ]
+  },
+  "dataRequirements": {
+    "minimumHistoryBars": 30,
+    "maximumQuoteAgeSeconds": 3600,
+    "indicators": [
+      {
+        "id": "CAL",
+        "type": "CALENDAR"
+      }
+    ]
+  },
+  "entryRules": {
+    "operator": "ANY",
+    "conditions": [
+      {
+        "left": "CAL.month",
+        "comparison": "LT",
+        "right": 9
+      },
+      {
+        "left": "CAL.month",
+        "comparison": "GT",
+        "right": 9
+      }
+    ]
+  },
+  "exitRules": {
+    "stopLossPercent": 40,
+    "takeProfitPercent": 1000,
+    "maximumHoldingBars": 1000,
+    "conditions": {
+      "operator": "ANY",
+      "conditions": [
+        {
+          "left": "CAL.month",
+          "comparison": "EQ",
+          "right": 9
+        }
+      ]
+    }
+  },
+  "positionSizing": {
+    "method": "PERCENT_OF_EQUITY",
+    "value": 95
+  },
+  "orderInstructions": {
+    "orderType": "MARKET",
+    "timeInForce": "GTC"
+  },
+  "riskLimits": {
+    "maximumOpenPositions": 1,
+    "maximumDailyTrades": 5,
+    "maximumDailyLossPercent": 10,
+    "maximumDrawdownPercent": 60,
+    "maximumPositionPercent": 100,
+    "allowShort": false
+  },
+  "inactivityConditions": [
+    "STALE_MARKET_DATA",
+    "MISSING_HISTORY",
+    "PROVIDER_UNAVAILABLE"
+  ]
+}
