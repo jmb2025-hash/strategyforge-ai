@@ -266,7 +266,13 @@ class MarketQualityRule : LimitRule() {
     ): RuleResult {
         val q = ctx.quote.quote ?: return unverified("No verified quote")
         l.maxQuoteAgeSeconds?.let { lim ->
-            val age = ctx.quote.ageSeconds ?: return unverified("Quote age unknown")
+            // While the market is closed, age counts from the session close (D-086).
+            val age =
+                ctx.quote.ageSeconds
+                    ?.minus(
+                        app.strategyforge.engine.market.MarketCalendar
+                            .secondsSinceClose(ctx.instrument.assetClass, ctx.now),
+                    )?.coerceAtLeast(0) ?: return unverified("Quote age unknown")
             if (age > lim.value) return fail("Quote age ${age}s exceeds ${lim.value}s", lim.level, lim.value, age)
         }
         if (q.bid != null && q.ask != null) {

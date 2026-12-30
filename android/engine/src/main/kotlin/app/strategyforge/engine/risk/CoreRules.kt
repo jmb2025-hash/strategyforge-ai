@@ -72,7 +72,9 @@ class DefaultRiskContextFactory(
         }
         val limits = EffectiveLimits.merge(levels)
         val maxAge = minOf(p.costModel.executionMaxQuoteAgeSeconds, limits.maxQuoteAgeSeconds?.value ?: Long.MAX_VALUE)
-        val quote = market.verifyQuote(i, maxAge, now)
+        // An order placed while the market is closed waits for the next session, where execution checks a fresh
+        // quote again; until then the closing quote is the newest there is (D-086).
+        val quote = market.verifyQuote(i, maxAge + MarketCalendar.secondsSinceClose(i.assetClass, now), now)
         val q = quote.quote
         val est =
             when {

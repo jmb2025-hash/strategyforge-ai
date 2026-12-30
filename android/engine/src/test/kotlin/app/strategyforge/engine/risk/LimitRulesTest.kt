@@ -7,6 +7,7 @@ import app.strategyforge.engine.market.AssetClass
 import app.strategyforge.engine.market.DataStatus
 import app.strategyforge.engine.market.FeedType
 import app.strategyforge.engine.market.Instrument
+import app.strategyforge.engine.market.MarketCalendar
 import app.strategyforge.engine.market.QuoteVerification
 import app.strategyforge.engine.market.StoredQuote
 import app.strategyforge.engine.portfolio.CostModel
@@ -241,6 +242,39 @@ class LimitRulesTest {
         assertThat(rule.outcome(ctx(RiskLimits(maxPriceDeviationPercent = b("5")), metrics(previousClose = "50000")))).isEqualTo(RuleOutcome.FAIL)
         assertThat(rule.outcome(ctx(RiskLimits(maxPriceDeviationPercent = b("5")), metrics(previousClose = null)))).isEqualTo(RuleOutcome.UNVERIFIED)
         assertThat(rule.outcome(ctx(RiskLimits(maxQuoteAgeSeconds = 60, maxSpreadPercent = b("1"), maxParticipationPercent = b("10"), maxPriceDeviationPercent = b("15"))))).isEqualTo(RuleOutcome.PASS)
+    }
+
+    @Test
+    fun `D-086 while the stock market is closed quote age counts from the session close`() {
+        val stock = Instrument(UUID.randomUUID(), "SPY", AssetClass.US_EQUITY, "SPDR S&P 500", "TWELVE_DATA", "USD", BigDecimal("0.01"), BigDecimal("1"), BigDecimal("1"), false, true, "SEED", 0)
+        // Monday 2026-06-22 closed at 20:00 UTC; it is now 23:00 UTC, three hours later.
+        val later = Instant.parse("2026-06-22T23:00:00Z")
+
+        fun at(quoteTs: Instant): RiskContext {
+            val age =
+                java.time.Duration
+                    .between(quoteTs, later)
+                    .seconds
+            val q = QuoteVerification(DataStatus.VERIFIED, StoredQuote(stock.id, null, null, b("600"), null, null, quoteTs, later, "TWELVE_DATA", FeedType.DELAYED), age, "ok")
+            return RiskContext(
+                OrderIntent(portfolio.id, stock.id, OrderSide.BUY, OrderType.MARKET, b("1"), null, null, TimeInForce.DAY, OrderSource.AUTONOMOUS, strategyId, null),
+                portfolio,
+                summary(),
+                stock,
+                q,
+                q.quote?.last,
+                emptyList(),
+                later,
+                limits = EffectiveLimits.merge(listOf(RiskLevel.GLOBAL to RiskLimits(maxQuoteAgeSeconds = 60))),
+                metrics = metrics(),
+            )
+        }
+        val rule = MarketQualityRule()
+        // The closing print is the newest price there is: it passes a 60-second limit hours later.
+        assertThat(rule.outcome(at(Instant.parse("2026-06-22T19:59:50Z")))).isEqualTo(RuleOutcome.PASS)
+        // A feed that stopped long before the close still fails.
+        assertThat(rule.outcome(at(Instant.parse("2026-06-22T18:00:00Z")))).isEqualTo(RuleOutcome.FAIL)
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, later)).isEqualTo(3 * 3600L)
     }
 
     @Test

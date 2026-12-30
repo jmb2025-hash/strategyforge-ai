@@ -141,6 +141,26 @@ object MarketCalendar {
         return null
     }
 
+    /**
+     * While [assetClass]'s market is closed at [at], the seconds since its last session closed; otherwise 0 (D-086).
+     * No newer price can exist then, so quote-age checks measure age from the close: a quote is as fresh as it can be
+     * when it was current at the close. Crypto never closes, and an uncovered calendar date gives 0 (fails closed).
+     */
+    fun secondsSinceClose(
+        assetClass: AssetClass,
+        at: Instant,
+    ): Long {
+        if (state(assetClass, at) != SessionState.CLOSED) return 0
+        val close = currentOrPreviousSession(at)?.close ?: return 0
+        return if (close.isAfter(at)) {
+            0
+        } else {
+            java.time.Duration
+                .between(close, at)
+                .seconds
+        }
+    }
+
     /** Whether a bar that opened at [openTime] lies inside a regular session (used for gap detection). */
     fun isSessionBarStart(
         assetClass: AssetClass,

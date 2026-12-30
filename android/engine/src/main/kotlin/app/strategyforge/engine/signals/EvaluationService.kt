@@ -169,13 +169,18 @@ class EvaluationService(
         if (blocks.isEmpty()) {
             def.symbols.forEach { sym ->
                 val i = instruments.bySymbol(sym)
-                var quote = market.verifyQuote(i, def.maximumQuoteAgeSeconds, now)
+                // Outside market hours the closing quote is the newest there is, so it counts from the close (D-086).
+                val quoteAge =
+                    def.maximumQuoteAgeSeconds +
+                        app.strategyforge.engine.market.MarketCalendar
+                            .secondsSinceClose(i.assetClass, now)
+                var quote = market.verifyQuote(i, quoteAge, now)
                 // No quote fetched yet (a plan just started, D-064) or an old stored one (after a restore or with the
                 // phone off, D-067): fetch one now rather than fail. If the fetch fails the quote stays unverified and
                 // blocks, so a feed that stops refreshing still pauses the plan; deactivated instruments are not fetched.
                 if (!quote.verified && i.active) {
                     runCatching { market.refreshQuote(i) }
-                    quote = market.verifyQuote(i, def.maximumQuoteAgeSeconds, now)
+                    quote = market.verifyQuote(i, quoteAge, now)
                 }
                 if (!quote.verified) {
                     blocks += if (quote.status.name in setOf("PROVIDER_ERROR", "UNSUPPORTED")) "PROVIDER_UNAVAILABLE" else "STALE_MARKET_DATA"

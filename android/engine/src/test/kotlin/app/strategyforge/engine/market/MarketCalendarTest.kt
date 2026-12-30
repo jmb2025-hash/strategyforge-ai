@@ -22,6 +22,19 @@ class MarketCalendarTest {
     }
 
     @Test
+    fun `D-086 seconds since the last close while the market is closed`() {
+        // Open: no allowance. After Monday's close, over the weekend and before Monday's open: time since the close.
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, Instant.parse("2026-06-22T15:00:00Z"))).isZero()
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, Instant.parse("2026-06-22T20:30:00Z"))).isEqualTo(1800L)
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, Instant.parse("2026-06-27T20:00:00Z"))).isEqualTo(24 * 3600L) // Saturday after Friday's close
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, Instant.parse("2026-06-29T13:00:00Z"))).isEqualTo(65 * 3600L) // Monday before the open
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, Instant.parse("2026-11-27T19:00:00Z"))).isEqualTo(3600L) // early close at 18:00
+        // Crypto never closes; an uncovered date fails closed.
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.CRYPTO, Instant.parse("2026-06-27T20:00:00Z"))).isZero()
+        assertThat(MarketCalendar.secondsSinceClose(AssetClass.US_EQUITY, Instant.parse("2031-03-08T15:00:00Z"))).isZero()
+    }
+
+    @Test
     fun `FR-082 dates outside the verified calendar fail closed`() {
         assertThat(MarketCalendar.state(AssetClass.US_EQUITY, Instant.parse("2031-03-03T15:00:00Z"))).isEqualTo(SessionState.UNVERIFIED)
         assertThat(BarSchedule.lastClosedBarStart(AssetClass.US_EQUITY, Timeframe.H1, Instant.parse("2031-03-03T15:00:00Z"))).isNull()

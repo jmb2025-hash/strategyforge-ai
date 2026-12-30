@@ -1377,3 +1377,10 @@ When a conflict is unresolved, the safest reversible option is selected.
 - **Context:** After D-083 the security scan still failed on Spring findings that only Spring Framework 7 / Spring Boot 4 fixes. The findings are CVE-2026-47884, -47890, -47889, -59282, -59313 and -59414; the acceptances of the first two had expired on 2026-11-05. All are in `backend/` only; the phone app's SBOM has no findings. The failing scan held back the 1.25.2 (backup fix) and 1.26.0 phone releases.
 - **Decision:** The owner chose to accept them again for 30 days. `.trivyignore` lists each one with `exp:2027-01-29`, after which the scan fails again.
 - **Follow-up:** by 2027-01-29, upgrade `backend/` to Spring Boot 4 or retire it.
+
+## D-086 Stock plans count quote age from the close while the market is closed
+
+- **Date:** 2026-12-30
+- **Context:** The owner's backup showed that "Index dip score" never completed a check after it was switched to autonomous on 2026-10-25. Each time it was switched on outside US market hours, the newest stock quote was the previous close. That was older than the plan's quote-age limit (3600 s), so the check was blocked (STALE_MARKET_DATA) and autonomy paused within a minute. This happened on 2026-10-25, 2026-11-05 and 2026-12-30. The order-time risk check had the same flaw, against the 60-second global limit, so an after-close signal could not have become an order either. Portfolio valuation already treated the closing print as current while the market is closed.
+- **Decision:** `MarketCalendar.secondsSinceClose` gives the time since the last session closed while a market is closed, and 0 while it is open, for crypto, or when the calendar does not cover the date. Strategy evaluation and order-time risk (the quote verification and the quote-age limit) measure age from the close in that case. A quote is accepted only if it was within the limit at the close, so a feed that stopped before the close still blocks. Orders placed while the market is closed still wait for the next session, and execution checks for a fresh quote before filling.
+- **Version:** 1.26.1.
