@@ -46,7 +46,7 @@
   },
   "exitRules": {
     "stopLossPercent": 30,
-    "takeProfitPercent": 1000,
+    "takeProfitPercent": 500,
     "maximumHoldingBars": 1000,
     "conditions": {
       "operator": "ANY",

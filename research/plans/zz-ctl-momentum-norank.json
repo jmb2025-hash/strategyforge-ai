@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "name": "Large-cap momentum leaders",
+    "assetClass": "US_EQUITY",
+    "timeframe": "1d",
+    "createdBy": "IMPORTED",
+    "direction": "LONG_ONLY",
+    "description": "Owns the 5 strongest of 31 large US companies. A stock qualifies when it is up over the last 6 months (126 trading days) and above its 200-day average; when more qualify than there are free slots, the biggest 6-month gains are bought first. Each position is held for 42 trading days (about 2 months), then the slot is refilled with the current leaders. Momentum among stocks held up in both 2012-2021 and the unseen 2022-2026."
+  },
+  "universe": {
+    "symbols": [
+      "AAPL",
+      "ADBE",
+      "AMD",
+      "AMZN",
+      "AVGO",
+      "BAC",
+      "BRK.B",
+      "COST",
+      "CRM",
+      "CSCO",
+      "DIS",
+      "GOOGL",
+      "HD",
+      "INTC",
+      "JNJ",
+      "JPM",
+      "KO",
+      "LLY",
+      "MA",
+      "META",
+      "MSFT",
+      "NFLX",
+      "NVDA",
+      "ORCL",
+      "PEP",
+      "PG",
+      "TSLA",
+      "UNH",
+      "V",
+      "WMT",
+      "XOM"
+    ]
+  },
+  "dataRequirements": {
+    "minimumHistoryBars": 260,
+    "maximumQuoteAgeSeconds": 3600,
+    "indicators": [
+      {
+        "id": "MOM",
+        "type": "ROC",
+        "period": 126
+      },
+      {
+        "id": "TREND",
+        "type": "SMA",
+        "period": 200
+      }
+    ]
+  },
+  "entryRules": {
+    "operator": "ALL",
+    "conditions": [
+      {
+        "left": "MOM",
+        "comparison": "GT",
+        "right": 0
+      },
+      {
+        "left": "CLOSE",
+        "comparison": "GT",
+        "right": "TREND"
+      }
+    ]
+  },
+  "exitRules": {
+    "stopLossPercent": 25,
+    "takeProfitPercent": 500,
+    "maximumHoldingBars": 42
+  },
+  "positionSizing": {
+    "method": "PERCENT_OF_EQUITY",
+    "value": 19
+  },
+  "orderInstructions": {
+    "orderType": "MARKET",
+    "timeInForce": "GTC"
+  },
+  "riskLimits": {
+    "maximumOpenPositions": 5,
+    "maximumDailyTrades": 10,
+    "maximumDailyLossPercent": 10,
+    "maximumDrawdownPercent": 50,
+    "maximumPositionPercent": 25,
+    "allowShort": false
+  },
+  "inactivityConditions": [
+    "STALE_MARKET_DATA",
+    "MISSING_HISTORY",
+    "PROVIDER_UNAVAILABLE"
+  ]
+}
