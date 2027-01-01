@@ -1337,3 +1337,9 @@ When a conflict is unresolved, the safest reversible option is selected.
   - **Messages.** The local API turns running out of memory into a readable problem ("The phone ran out of memory for this action...") instead of "Unexpected error", and the daily backup records it as its last error.
 - **Tests:** `BackupStreamingTest`: 20,000 candle rows back up, verify and restore; the checksum matches the one older versions compute; a backup written the old way, all in one piece, still verifies and restores; a changed value fails the checksum. With 400,000 candles and a 256 MB heap, the old code ran out of memory and the new code backed up and restored them in about 5 seconds.
 - **Version:** 1.25.2 (versionCode 45).
+
+## D-083 Backend library patch levels for new advisories
+
+- **Date:** 2027-01-01
+- **Context:** The CI security scan began failing after October on new advisories in the legacy backend's libraries. That blocks every phone build from publishing. The phone app's own SBOM had no findings.
+- **Decision:** Raise the backend to the fixed patch versions: Tomcat 10.1.62 (CVE-2026-118028), httpclient5 5.6.4 (CVE-2026-71290), guava 33.7.2-android through a constraint (CVE-2026-102554). The Spring findings that need Spring Boot 4 and the expired D-068/D-076 waivers are left for the owner to decide.

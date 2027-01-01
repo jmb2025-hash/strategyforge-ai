@@ -28,9 +28,10 @@ kotlin {
 extra["kotlin.version"] = libs.versions.kotlin.get()
 
 // Security patch levels above the Spring Boot 3.5.16 BOM (Trivy findings, decision D-025).
-extra["tomcat.version"] = "10.1.60"
+extra["tomcat.version"] = "10.1.62"
 extra["postgresql.version"] = "42.7.13"
 extra["httpcore5.version"] = "5.4.3"
+extra["httpclient5.version"] = "5.6.4"
 extra["jackson-bom.version"] = "2.21.7"
 
 dependencies {
@@ -51,6 +52,9 @@ dependencies {
     implementation(libs.json.schema.validator)
     implementation(libs.google.auth)
     implementation(libs.anthropic.java)
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android") { because("CVE-2026-102554 (D-083)") }
+    }
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
