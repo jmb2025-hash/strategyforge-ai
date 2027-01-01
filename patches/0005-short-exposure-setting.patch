@@ -1,0 +1,186 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 9af2123..5189565 100644
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -28,8 +28,8 @@ android {
+         applicationId = "app.strategyforge.android"
+         minSdk = 29
+         targetSdk = 35
+-        versionCode = 47
+-        versionName = "1.26.1"
++        versionCode = 48
++        versionName = "1.26.2"
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+diff --git a/android/app/src/main/kotlin/app/strategyforge/android/ui/RiskLimitsScreen.kt b/android/app/src/main/kotlin/app/strategyforge/android/ui/RiskLimitsScreen.kt
+index aa58785..768121b 100644
+--- a/android/app/src/main/kotlin/app/strategyforge/android/ui/RiskLimitsScreen.kt
++++ b/android/app/src/main/kotlin/app/strategyforge/android/ui/RiskLimitsScreen.kt
+@@ -97,6 +97,7 @@ fun RiskLimitsContent(
+     var dailyLoss by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxDailyLossPercent ?: "") }
+     var drawdown by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxDrawdownPercent ?: "") }
+     var positions by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxOpenPositions?.toString() ?: "") }
++    var shorts by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxShortPercent ?: "") }
+     Field("Largest single trade (% of portfolio)", trade, { trade = it }, number = true)
+     Field("Largest holding of one symbol (%)", instrument, { instrument = it }, number = true)
+     Field("All crypto together (%)", crypto, { crypto = it }, number = true)
+@@ -104,6 +105,11 @@ fun RiskLimitsContent(
+     Field("Daily loss that stops trading (%)", dailyLoss, { dailyLoss = it }, number = true)
+     Field("Drawdown that stops trading (%)", drawdown, { drawdown = it }, number = true)
+     Field("Open positions at most", positions, { positions = it }, number = true)
++    Field("All short positions together (%)", shorts, { shorts = it }, number = true)
++    Text(
++        "Applies to running plans too: plans have no short limit of their own. A plan that shorts 95% of its portfolio needs 95 or more here.",
++        style = MaterialTheme.typography.bodySmall,
++    )
+     Button(
+         onClick = {
+             onSaveGlobal(
+@@ -115,6 +121,7 @@ fun RiskLimitsContent(
+                     "maxDailyLossPercent" to dailyLoss,
+                     "maxDrawdownPercent" to drawdown,
+                     "maxOpenPositions" to positions,
++                    "maxShortPercent" to shorts,
+                 ),
+             )
+         },
+@@ -150,4 +157,5 @@ private fun LimitRows(l: LimitValues) {
+     l.maxDailyLossPercent?.let { LabelValue("Daily loss that stops trading", "$it%") }
+     l.maxDrawdownPercent?.let { LabelValue("Drawdown that stops trading", "$it%") }
+     l.maxOpenPositions?.let { LabelValue("Open positions at most", it.toString()) }
++    l.maxShortPercent?.let { LabelValue("All short positions together", "$it%") }
+ }
+diff --git a/android/app/src/test/kotlin/app/strategyforge/android/RiskLimitsUiTest.kt b/android/app/src/test/kotlin/app/strategyforge/android/RiskLimitsUiTest.kt
+index c9f16b5..8c97075 100644
+--- a/android/app/src/test/kotlin/app/strategyforge/android/RiskLimitsUiTest.kt
++++ b/android/app/src/test/kotlin/app/strategyforge/android/RiskLimitsUiTest.kt
+@@ -33,7 +33,7 @@ class RiskLimitsUiTest {
+     fun `plans show their own limits and warnings, and the defaults can be saved`() {
+         val info =
+             RiskLimitsInfo(
+-                global = LimitValues("20", "25", "50", "100", "5", "25", 25),
++                global = LimitValues("20", "25", "50", "100", "5", "25", 25, "50"),
+                 globalVersion = 3,
+                 plans =
+                     listOf(
+@@ -59,5 +59,7 @@ class RiskLimitsUiTest {
+         rule.onNodeWithTag("save-global-limits").performScrollTo().performClick()
+         assertEquals("20", saved.single()["maxTradePercent"])
+         assertEquals("50", saved.single()["maxCryptoPercent"])
++        assertEquals("50", saved.single()["maxShortPercent"])
++        rule.onNodeWithText("All short positions together (%)").assertExists()
+     }
+ }
+diff --git a/android/core/src/main/kotlin/app/strategyforge/android/core/model/Models.kt b/android/core/src/main/kotlin/app/strategyforge/android/core/model/Models.kt
+index 99bda1e..e155faa 100644
+--- a/android/core/src/main/kotlin/app/strategyforge/android/core/model/Models.kt
++++ b/android/core/src/main/kotlin/app/strategyforge/android/core/model/Models.kt
+@@ -874,6 +874,8 @@ data class LimitValues(
+     val maxDailyLossPercent: String? = null,
+     val maxDrawdownPercent: String? = null,
+     val maxOpenPositions: Int? = null,
++    /** All short positions together, % of the portfolio (D-087). */
++    val maxShortPercent: String? = null,
+ )
+ 
+ @Serializable
+diff --git a/android/engine/src/main/kotlin/app/strategyforge/engine/api/LocalApi.kt b/android/engine/src/main/kotlin/app/strategyforge/engine/api/LocalApi.kt
+index 9ccd7f4..b8520ca 100644
+--- a/android/engine/src/main/kotlin/app/strategyforge/engine/api/LocalApi.kt
++++ b/android/engine/src/main/kotlin/app/strategyforge/engine/api/LocalApi.kt
+@@ -1488,6 +1488,7 @@ class LocalApi(
+                     maxDailyLossPercent = b.dec("maxDailyLossPercent") ?: l.maxDailyLossPercent,
+                     maxDrawdownPercent = b.dec("maxDrawdownPercent") ?: l.maxDrawdownPercent,
+                     maxOpenPositions = b.int("maxOpenPositions") ?: l.maxOpenPositions,
++                    maxShortExposurePercent = b.dec("maxShortPercent") ?: l.maxShortExposurePercent,
+                 )
+             engine.riskProfiles.upsert("GLOBAL", null, updated, g.version)
+             riskLimitsView()
+@@ -1503,6 +1504,7 @@ class LocalApi(
+             "maxDailyLossPercent" to l.maxDailyLossPercent?.toPlainString(),
+             "maxDrawdownPercent" to l.maxDrawdownPercent?.toPlainString(),
+             "maxOpenPositions" to l.maxOpenPositions,
++            "maxShortPercent" to l.maxShortExposurePercent?.toPlainString(),
+         )
+ 
+     private fun riskLimitsView(): Map<String, Any?> {
+@@ -1517,6 +1519,11 @@ class LocalApi(
+                 // A plan sized as a share of equity is blocked when that share exceeds what its limits allow.
+                 val cap = listOfNotNull(eff.maxTradePercentOfEquity, eff.maxInstrumentAllocationPercent, a.allocationPercent).minOrNull()
+                 val blocked = sizing?.method == app.strategyforge.engine.strategy.SizingMethod.PERCENT_OF_EQUITY && cap != null && sizing.value > cap
++                // Plans carry no short-exposure limit of their own, so the portfolio-wide one decides their shorts (D-087).
++                val shortCap = eff.maxShortExposurePercent
++                val shortBlocked =
++                    !blocked && def?.risk?.allowShort == true && sizing?.method == app.strategyforge.engine.strategy.SizingMethod.PERCENT_OF_EQUITY &&
++                        shortCap != null && sizing.value > shortCap
+                 mapOf(
+                     "strategyId" to a.strategyId.toString(),
+                     "name" to s.strategy!!.name,
+@@ -1526,7 +1533,14 @@ class LocalApi(
+                     "allocationPercent" to a.allocationPercent.toPlainString(),
+                     "sizing" to sizing?.let { "${it.method.name} ${it.value.toPlainString()}" },
+                     "limits" to limitsMap(eff),
+-                    "warning" to if (blocked) "Its entries use ${sizing!!.value.toPlainString()}% of the portfolio but its limits allow ${cap!!.toPlainString()}%, so they will be rejected." else null,
++                    "warning" to
++                        when {
++                            blocked -> "Its entries use ${sizing!!.value.toPlainString()}% of the portfolio but its limits allow ${cap!!.toPlainString()}%, so they will be rejected."
++                            shortBlocked ->
++                                "Its short entries use ${sizing!!.value.toPlainString()}% of the portfolio but short positions are limited to " +
++                                    "${shortCap!!.toPlainString()}%, so they will be rejected. Raise \"All short positions together\" below."
++                            else -> null
++                        },
+                 )
+             }
+         val g = engine.riskProfiles.global()
+diff --git a/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt b/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt
+index ab20fd7..297705e 100644
+--- a/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt
++++ b/android/engine/src/test/kotlin/app/strategyforge/engine/api/LocalApiAppTest.kt
+@@ -368,6 +368,9 @@ class LocalApiAppTest {
+             assertThat(assertThrows<ApiError.Http> { runBlocking { repo.setGlobalLimits(mapOf("maxTradePercent" to "30")) } }.recentAuthRequired).isTrue()
+             repo.reauthenticate("", null)
+             assertThat(repo.setGlobalLimits(mapOf("maxTradePercent" to "20", "maxOpenPositions" to "25")).global.maxTradePercent).isEqualTo("20")
++            // D-087: the short-exposure limit is readable and editable too.
++            assertThat(repo.riskLimits().global.maxShortPercent).isNotNull()
++            assertThat(repo.setGlobalLimits(mapOf("maxShortPercent" to "100")).global.maxShortPercent).isEqualTo("100")
+ 
+             // AI provider setup as the phone screen does it: Gemini preset, key into the key store.
+             val gemini = repo.providerTypes().single { it.providerType == "GEMINI" }
+diff --git a/docs/DECISION_LOG.md b/docs/DECISION_LOG.md
+index bc436a5..ffd6213 100644
+--- a/docs/DECISION_LOG.md
++++ b/docs/DECISION_LOG.md
+@@ -1384,3 +1384,11 @@ When a conflict is unresolved, the safest reversible option is selected.
+ - **Context:** The owner's backup showed that "Index dip score" never completed a check after it was switched to autonomous on 2026-10-25. Each time it was switched on outside US market hours, the newest stock quote was the previous close. That was older than the plan's quote-age limit (3600 s), so the check was blocked (STALE_MARKET_DATA) and autonomy paused within a minute. This happened on 2026-10-25, 2026-11-05 and 2026-12-30. The order-time risk check had the same flaw, against the 60-second global limit, so an after-close signal could not have become an order either. Portfolio valuation already treated the closing print as current while the market is closed.
+ - **Decision:** `MarketCalendar.secondsSinceClose` gives the time since the last session closed while a market is closed, and 0 while it is open, for crypto, or when the calendar does not cover the date. Strategy evaluation and order-time risk (the quote verification and the quote-age limit) measure age from the close in that case. A quote is accepted only if it was within the limit at the close, so a feed that stopped before the close still blocks. Orders placed while the market is closed still wait for the next session, and execution checks for a fresh quote before filling.
+ - **Version:** 1.26.1.
++
++## D-087 The short-exposure limit on the Risk limits screen
++
++- **Date:** 2027-01-01
++- **Context:** The backup review (D-086) found four short entries from "BTC daily trend dip and rip" rejected by the global short-exposure limit (50% by default), while the plan sizes trades at 95%. Plans carry no short-exposure limit of their own, so the global one decides. The Risk limits screen had no field for it, so the owner could not change it.
++- **Decision:** The screen gains "All short positions together (%)" (`maxShortPercent` on `/v1/risk/limits`). It notes that the limit applies to running plans too. A running plan that may short, whose entry size is above that limit, shows a warning on its card. Raising the limit asks for the device lock like the other limits, and, like any change to the global profile, it pauses autonomous plans until they are switched on again.
++- **Recommended setting:** 100. It lets a 95% short through with room for the spread, and it still stops a short larger than the portfolio itself.
++- **Version:** 1.26.2.
+diff --git a/docs/PROJECT_STATE.md b/docs/PROJECT_STATE.md
+index ce37e84..ccc7b69 100644
+--- a/docs/PROJECT_STATE.md
++++ b/docs/PROJECT_STATE.md
+@@ -202,6 +202,7 @@ APK: https://github.com/jmb2025-hash/strategyforge-ai/releases/tag/phone-latest
+ - (D-083) legacy backend: Tomcat 10.1.62, httpclient5 5.6.4, Guava 33.7.2 (security scan); Spring findings need Spring Boot 4 or retiring backend/.
+ - (D-085) backend Spring CVEs re-accepted by the owner in .trivyignore until 2027-01-29 (upgrade backend/ to Spring Boot 4 or retire it by then).
+ - (D-086) 1.26.1: stock plans no longer pause outside market hours; quote age counts from the session close while the market is closed (evaluation and order-time risk).
++- (D-087) 1.26.2: Risk limits screen edits the short-exposure limit; plan cards warn when their shorts exceed it.
+ - 1.26.0 (D-084) ROC and CALENDAR indicators, LEVEL from a number, universe.rankBy/rankOrder (backtest ranks symbols per bar; live keeps exits and fills free slots best-first); 5 built-in plans from the Dec 2026 research (docs/research/STRATEGY_RESEARCH_2026-12.md).
+         IN PROGRESS (not started in code): TSX manual trading in CAD portfolios (owner chose CAD portfolios, manual first).
+ 
+@@ -236,7 +237,7 @@ APK: https://github.com/jmb2025-hash/strategyforge-ai/releases/tag/phone-latest
+ - Every user-facing update ships a new APK via CI to release tag phone-latest, signed with the owner's PERMANENT key
+   (D-059: phone-release refuses any other certificate; updates install over the old app and keep all data). CI cancels in-progress runs
+   (push once, then wait). Job logs via mcp__github__get_job_logs (no gh CLI).
+-- Decision log entry per change (next: D-087). Update StrategyExplainer for any new feature.
++- Decision log entry per change (next: D-088). Update StrategyExplainer for any new feature.
+ - Demo replay clock = 2026-06-22T13:30Z: backtests on demo data must end by then.
+ - Plans: every setup must stay expressible as a 1.0 doc (TradingPlans.setupDocument); keep single strategies
+   (schema 1.0) working as one-setup plans (tests rely on them).
