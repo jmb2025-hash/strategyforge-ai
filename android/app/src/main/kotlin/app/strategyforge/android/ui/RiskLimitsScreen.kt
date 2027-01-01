@@ -97,6 +97,7 @@ fun RiskLimitsContent(
     var dailyLoss by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxDailyLossPercent ?: "") }
     var drawdown by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxDrawdownPercent ?: "") }
     var positions by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxOpenPositions?.toString() ?: "") }
+    var shorts by rememberSaveable(info.globalVersion) { mutableStateOf(g.maxShortPercent ?: "") }
     Field("Largest single trade (% of portfolio)", trade, { trade = it }, number = true)
     Field("Largest holding of one symbol (%)", instrument, { instrument = it }, number = true)
     Field("All crypto together (%)", crypto, { crypto = it }, number = true)
@@ -104,6 +105,11 @@ fun RiskLimitsContent(
     Field("Daily loss that stops trading (%)", dailyLoss, { dailyLoss = it }, number = true)
     Field("Drawdown that stops trading (%)", drawdown, { drawdown = it }, number = true)
     Field("Open positions at most", positions, { positions = it }, number = true)
+    Field("All short positions together (%)", shorts, { shorts = it }, number = true)
+    Text(
+        "Applies to running plans too: plans have no short limit of their own. A plan that shorts 95% of its portfolio needs 95 or more here.",
+        style = MaterialTheme.typography.bodySmall,
+    )
     Button(
         onClick = {
             onSaveGlobal(
@@ -115,6 +121,7 @@ fun RiskLimitsContent(
                     "maxDailyLossPercent" to dailyLoss,
                     "maxDrawdownPercent" to drawdown,
                     "maxOpenPositions" to positions,
+                    "maxShortPercent" to shorts,
                 ),
             )
         },
@@ -150,4 +157,5 @@ private fun LimitRows(l: LimitValues) {
     l.maxDailyLossPercent?.let { LabelValue("Daily loss that stops trading", "$it%") }
     l.maxDrawdownPercent?.let { LabelValue("Drawdown that stops trading", "$it%") }
     l.maxOpenPositions?.let { LabelValue("Open positions at most", it.toString()) }
+    l.maxShortPercent?.let { LabelValue("All short positions together", "$it%") }
 }

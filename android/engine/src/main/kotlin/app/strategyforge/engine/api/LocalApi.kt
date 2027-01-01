@@ -1488,6 +1488,7 @@ class LocalApi(
                     maxDailyLossPercent = b.dec("maxDailyLossPercent") ?: l.maxDailyLossPercent,
                     maxDrawdownPercent = b.dec("maxDrawdownPercent") ?: l.maxDrawdownPercent,
                     maxOpenPositions = b.int("maxOpenPositions") ?: l.maxOpenPositions,
+                    maxShortExposurePercent = b.dec("maxShortPercent") ?: l.maxShortExposurePercent,
                 )
             engine.riskProfiles.upsert("GLOBAL", null, updated, g.version)
             riskLimitsView()
@@ -1503,6 +1504,7 @@ class LocalApi(
             "maxDailyLossPercent" to l.maxDailyLossPercent?.toPlainString(),
             "maxDrawdownPercent" to l.maxDrawdownPercent?.toPlainString(),
             "maxOpenPositions" to l.maxOpenPositions,
+            "maxShortPercent" to l.maxShortExposurePercent?.toPlainString(),
         )
 
     private fun riskLimitsView(): Map<String, Any?> {
@@ -1517,6 +1519,11 @@ class LocalApi(
                 // A plan sized as a share of equity is blocked when that share exceeds what its limits allow.
                 val cap = listOfNotNull(eff.maxTradePercentOfEquity, eff.maxInstrumentAllocationPercent, a.allocationPercent).minOrNull()
                 val blocked = sizing?.method == app.strategyforge.engine.strategy.SizingMethod.PERCENT_OF_EQUITY && cap != null && sizing.value > cap
+                // Plans carry no short-exposure limit of their own, so the portfolio-wide one decides their shorts (D-087).
+                val shortCap = eff.maxShortExposurePercent
+                val shortBlocked =
+                    !blocked && def?.risk?.allowShort == true && sizing?.method == app.strategyforge.engine.strategy.SizingMethod.PERCENT_OF_EQUITY &&
+                        shortCap != null && sizing.value > shortCap
                 mapOf(
                     "strategyId" to a.strategyId.toString(),
                     "name" to s.strategy!!.name,
@@ -1526,7 +1533,14 @@ class LocalApi(
                     "allocationPercent" to a.allocationPercent.toPlainString(),
                     "sizing" to sizing?.let { "${it.method.name} ${it.value.toPlainString()}" },
                     "limits" to limitsMap(eff),
-                    "warning" to if (blocked) "Its entries use ${sizing!!.value.toPlainString()}% of the portfolio but its limits allow ${cap!!.toPlainString()}%, so they will be rejected." else null,
+                    "warning" to
+                        when {
+                            blocked -> "Its entries use ${sizing!!.value.toPlainString()}% of the portfolio but its limits allow ${cap!!.toPlainString()}%, so they will be rejected."
+                            shortBlocked ->
+                                "Its short entries use ${sizing!!.value.toPlainString()}% of the portfolio but short positions are limited to " +
+                                    "${shortCap!!.toPlainString()}%, so they will be rejected. Raise \"All short positions together\" below."
+                            else -> null
+                        },
                 )
             }
         val g = engine.riskProfiles.global()

@@ -33,7 +33,7 @@ class RiskLimitsUiTest {
     fun `plans show their own limits and warnings, and the defaults can be saved`() {
         val info =
             RiskLimitsInfo(
-                global = LimitValues("20", "25", "50", "100", "5", "25", 25),
+                global = LimitValues("20", "25", "50", "100", "5", "25", 25, "50"),
                 globalVersion = 3,
                 plans =
                     listOf(
@@ -59,5 +59,7 @@ class RiskLimitsUiTest {
         rule.onNodeWithTag("save-global-limits").performScrollTo().performClick()
         assertEquals("20", saved.single()["maxTradePercent"])
         assertEquals("50", saved.single()["maxCryptoPercent"])
+        assertEquals("50", saved.single()["maxShortPercent"])
+        rule.onNodeWithText("All short positions together (%)").assertExists()
     }
 }

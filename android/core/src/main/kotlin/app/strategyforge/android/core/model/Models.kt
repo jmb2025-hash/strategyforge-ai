@@ -874,6 +874,8 @@ data class LimitValues(
     val maxDailyLossPercent: String? = null,
     val maxDrawdownPercent: String? = null,
     val maxOpenPositions: Int? = null,
+    /** All short positions together, % of the portfolio (D-087). */
+    val maxShortPercent: String? = null,
 )
 
 @Serializable

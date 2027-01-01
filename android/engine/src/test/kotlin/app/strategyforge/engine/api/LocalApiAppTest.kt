@@ -368,6 +368,9 @@ class LocalApiAppTest {
             assertThat(assertThrows<ApiError.Http> { runBlocking { repo.setGlobalLimits(mapOf("maxTradePercent" to "30")) } }.recentAuthRequired).isTrue()
             repo.reauthenticate("", null)
             assertThat(repo.setGlobalLimits(mapOf("maxTradePercent" to "20", "maxOpenPositions" to "25")).global.maxTradePercent).isEqualTo("20")
+            // D-087: the short-exposure limit is readable and editable too.
+            assertThat(repo.riskLimits().global.maxShortPercent).isNotNull()
+            assertThat(repo.setGlobalLimits(mapOf("maxShortPercent" to "100")).global.maxShortPercent).isEqualTo("100")
 
             // AI provider setup as the phone screen does it: Gemini preset, key into the key store.
             val gemini = repo.providerTypes().single { it.providerType == "GEMINI" }
